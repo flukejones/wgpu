@@ -45,7 +45,7 @@ use objc2::{
     rc::{autoreleasepool, Retained},
     runtime::ProtocolObject,
 };
-use objc2_foundation::{ns_string, NSString};
+use objc2_foundation::{ns_string, NSString, NSUInteger};
 use objc2_metal::{
     MTLAccelerationStructure, MTLAccelerationStructureCommandEncoder, MTLArgumentBuffersTier,
     MTLBlitCommandEncoder, MTLBuffer, MTLCommandBuffer, MTLCommandQueue, MTLComputeCommandEncoder,
@@ -1400,6 +1400,20 @@ struct Temp {
     icb_argument_encoders: icb::IcbArgumentEncoderCache,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct NativeBufferBinding {
+    buffer: NonNull<ProtocolObject<dyn MTLBuffer>>,
+    offset: NSUInteger,
+}
+
+/// Native argument slots in one encoder; resource ownership remains with the caller.
+#[derive(Default)]
+struct NativeBindings {
+    buffers: Vec<Option<NativeBufferBinding>>,
+    samplers: Vec<Option<NonNull<ProtocolObject<dyn MTLSamplerState>>>>,
+    textures: Vec<Option<NonNull<ProtocolObject<dyn MTLTexture>>>>,
+}
+
 // Any state in this struct that may be dirty after an abandoned encoding must
 // be reset in `discard_encoding` for possible encoder reuse.
 struct CommandState {
@@ -1413,6 +1427,7 @@ struct CommandState {
     raw_primitive_type: MTLPrimitiveType,
     index: Option<IndexState>,
     stage_infos: MultiStageData<PipelineStageInfo>,
+    native_bindings: MultiStageData<NativeBindings>,
 
     /// Sizes of currently bound [`wgt::BufferBindingType::Storage`] buffers.
     ///
