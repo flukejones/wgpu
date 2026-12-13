@@ -794,8 +794,12 @@ impl crate::Queue for Queue {
                     fence_sync.1.notify_all();
                 });
 
-                let raw = match command_buffers.last() {
-                    Some(&cmd_buf) => cmd_buf.raw.clone(),
+                let last = command_buffers
+                    .iter()
+                    .rev()
+                    .find_map(|cmd_buf| cmd_buf.raw.as_ref());
+                let raw = match last {
+                    Some(raw) => raw.clone(),
                     None => {
                         // We do not bother adjusting `command_buffer_created_not_submitted`
                         // because we immediately commit this buffer.
@@ -822,17 +826,20 @@ impl crate::Queue for Queue {
                 }
 
                 // only return an extra one if it's extra
-                match command_buffers.last() {
+                match last {
                     Some(_) => None,
                     None => Some(raw),
                 }
             };
 
             for cmd_buffer in command_buffers {
-                cmd_buffer.raw.commit();
-                // One command buffer per `end_encoding` call moves from the
-                // "created but not yet submitted" bucket into the submitted
-                // set, so update the counter.
+                let Some(raw) = &cmd_buffer.raw else {
+                    continue;
+                };
+                raw.commit();
+                // Each committed command buffer moves from the "created but not
+                // yet submitted" bucket into the submitted set, so update the
+                // counter. Empty encodings released theirs in `end_encoding`.
                 let previous = self
                     .shared
                     .command_buffer_created_not_submitted
@@ -1466,7 +1473,7 @@ struct CommandState {
 pub struct CommandEncoder {
     shared: Arc<AdapterShared>,
     queue_shared: Arc<QueueShared>,
-    raw_cmd_buf: Option<Retained<ProtocolObject<dyn MTLCommandBuffer>>>,
+    raw_cmd_buf: RawCommandBuffer,
     state: CommandState,
     temp: Temp,
     counters: Arc<wgt::HalCounters>,
@@ -1495,9 +1502,20 @@ impl fmt::Debug for CommandEncoder {
 unsafe impl Send for CommandEncoder {}
 unsafe impl Sync for CommandEncoder {}
 
+/// The Metal command buffer of an encoding. It is created on first use, so an
+/// encoding that records nothing, such as a barrier-only pass, is never committed.
+#[derive(Debug, Default)]
+enum RawCommandBuffer {
+    #[default]
+    Idle,
+    Deferred(Option<String>),
+    Open(Retained<ProtocolObject<dyn MTLCommandBuffer>>),
+}
+
 #[derive(Debug)]
 pub struct CommandBuffer {
-    raw: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
+    /// `None` when the encoding recorded no commands.
+    raw: Option<Retained<ProtocolObject<dyn MTLCommandBuffer>>>,
     queue_shared: Arc<QueueShared>,
     /// Keeps ICBs and their argument buffers alive for the lifetime of this
     /// command buffer even when Metal is not retaining encoded references.

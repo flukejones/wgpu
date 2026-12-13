@@ -965,7 +965,7 @@ impl crate::Device for super::Device {
         Ok(super::CommandEncoder {
             shared: Arc::clone(&self.shared),
             queue_shared: Arc::clone(&desc.queue.shared),
-            raw_cmd_buf: None,
+            raw_cmd_buf: super::RawCommandBuffer::Idle,
             state: super::CommandState::default(),
             temp: super::Temp::default(),
             counters: Arc::clone(&self.counters),
