@@ -46,6 +46,7 @@ impl Default for super::CommandState {
             index: None,
             stage_infos: Default::default(),
             native_bindings: Default::default(),
+            resident_groups: Default::default(),
             storage_buffer_length_map: Default::default(),
             vertex_buffer_size_map: Default::default(),
             immediates: Vec::new(),
@@ -603,6 +604,7 @@ impl super::CommandState {
         for bindings in self.native_bindings.iter_mut() {
             bindings.clear();
         }
+        self.resident_groups.clear();
         self.storage_buffer_length_map.clear();
         self.vertex_buffer_size_map.clear();
         self.stage_infos.vs.clear();
@@ -696,9 +698,7 @@ impl crate::CommandEncoder for super::CommandEncoder {
         if let Some(encoder) = self.state.compute.take() {
             encoder.endEncoding();
         }
-        for bindings in self.state.native_bindings.iter_mut() {
-            bindings.clear();
-        }
+        self.state.reset();
         self.state.pending_timer_queries.clear();
         self.deferred_multi_draws.clear();
         self.deferred_multi_draw_resources.clear();
@@ -1350,16 +1350,25 @@ impl crate::CommandEncoder for super::CommandEncoder {
                 group_index,
                 group,
             );
-            for batch in &group.resources_to_use {
-                // SAFETY: the batch contains exactly this many initialized resource pointers.
-                // Bind-group resources remain alive through command execution.
-                unsafe {
-                    encoder.useResources_count_usage_stages(
-                        NonNull::from(batch.resources.as_slice()).cast(),
-                        batch.resources.len(),
-                        batch.info.uses,
-                        batch.info.stages,
-                    );
+            // Each bindless group owns a unique argument buffer for the encoder's lifetime.
+            if let Some(argument) = group.argument_buffers.first() {
+                if self
+                    .state
+                    .resident_groups
+                    .insert(NonNull::from(&**argument))
+                {
+                    for batch in &group.resources_to_use {
+                        // SAFETY: the batch contains exactly this many initialized resource pointers.
+                        // Bind-group resources remain alive through command execution.
+                        unsafe {
+                            encoder.useResources_count_usage_stages(
+                                NonNull::from(batch.resources.as_slice()).cast(),
+                                batch.resources.len(),
+                                batch.info.uses,
+                                batch.info.stages,
+                            );
+                        }
+                    }
                 }
             }
         }

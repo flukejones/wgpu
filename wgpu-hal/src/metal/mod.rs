@@ -39,7 +39,7 @@ use core::{fmt, iter, ops, ptr::NonNull};
 
 use bitflags::bitflags;
 use hashbrown::HashMap;
-use naga::FastHashMap;
+use naga::{FastHashMap, FastHashSet};
 use objc2::{
     available,
     rc::{autoreleasepool, Retained},
@@ -1435,6 +1435,7 @@ struct CommandState {
     index: Option<IndexState>,
     stage_infos: MultiStageData<PipelineStageInfo>,
     native_bindings: MultiStageData<NativeBindings>,
+    resident_groups: FastHashSet<NonNull<ProtocolObject<dyn MTLBuffer>>>,
 
     /// Sizes of currently bound [`wgt::BufferBindingType::Storage`] buffers.
     ///
