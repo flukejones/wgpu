@@ -11,7 +11,7 @@ pub fn all_tests(vec: &mut Vec<GpuTestInitializer>) {
     vec.push(QUEUE_WRITE_BUFFER_VIEW);
 }
 
-#[gpu_test]
+#[apply(gpu_test!)]
 static QUEUE_WRITE_BUFFER_VIEW: GpuTestConfiguration =
     GpuTestConfiguration::new().run_async(|ctx| async move {
         let buffer = ctx.device.create_buffer(&wgpu::BufferDescriptor {

@@ -6,7 +6,7 @@ use wgpu_test::{
     TestParameters, TestingContext,
 };
 
-#[gpu_test]
+#[apply(gpu_test!)]
 static REPEATED_VIEWS_PRESERVE_SUBRESOURCE_INITIALIZATION: GpuTestConfiguration =
     GpuTestConfiguration::new()
         .parameters(
@@ -38,6 +38,7 @@ async fn repeated_views_preserve_subresource_initialization(ctx: TestingContext)
             | TextureUsages::COPY_DST
             | TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     let views = [(0, 0), (0, 1), (1, 1)].map(|(mip, layer)| {
         texture.create_view(&TextureViewDescriptor {

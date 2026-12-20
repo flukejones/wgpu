@@ -8,7 +8,8 @@ use crate::command::{
 };
 use crate::device::{Device, DeviceError, MissingFeatures};
 use crate::resource::{
-    DestroyedResourceError, InvalidOrDestroyedResourceError, Labeled, ParentDevice, QuerySet, Trackable,
+    DestroyedResourceError, InvalidOrDestroyedResourceError, Labeled, ParentDevice, QuerySet,
+    Trackable,
 };
 use crate::track::{ResourceUsageCompatibilityError, TrackerIndex, UsageScope};
 use crate::{api_log, binding_model, FastHashMap};
@@ -86,7 +87,7 @@ impl ImmediateState {
     ///
     /// Returns `None` if there is nothing to write.
     pub(crate) fn take_dirty(&mut self, layout: &binding_model::PipelineLayout) -> Option<&[u32]> {
-        if !core::mem::take(&mut self.immediates_dirty) {
+        if !mem::take(&mut self.immediates_dirty) {
             return None;
         }
         let len = self

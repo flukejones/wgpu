@@ -23,7 +23,9 @@ use objc2_metal::{
 };
 use wgpu_sync::{Condvar, CondvarMutex};
 
-use super::{adapter::MAX_BUFFERS, conv, AttachmentInfo, HashMap, PassthroughShader, ShaderModuleSource};
+use super::{
+    adapter::MAX_BUFFERS, conv, AttachmentInfo, HashMap, PassthroughShader, ShaderModuleSource,
+};
 use crate::{auxil::map_naga_stage, DropCallback, DropGuard, TlasInstance};
 
 type DeviceResult<T> = Result<T, crate::DeviceError>;

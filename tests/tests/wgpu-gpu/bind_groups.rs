@@ -662,7 +662,7 @@ async fn bind_group_above_pipeline_layout_gap(ctx: TestingContext) {
 static BIND_GROUP_ABOVE_PIPELINE_LAYOUT_GAP: GpuTestConfiguration = GpuTestConfiguration::new()
     .parameters(TestParameters::default().test_features_limits())
     .run_async(bind_group_above_pipeline_layout_gap);
-#[gpu_test]
+#[apply(gpu_test!)]
 static STORAGE_ARRAY_LENGTHS_ACROSS_STAGES_AND_PIPELINES: GpuTestConfiguration =
     GpuTestConfiguration::new()
         .parameters(
@@ -825,6 +825,7 @@ async fn storage_array_lengths_across_stages_and_pipelines(ctx: TestingContext) 
         format: wgpu::TextureFormat::Rgba32Uint,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     let view = output.create_view(&wgpu::TextureViewDescriptor::default());
     let mut encoder = ctx
@@ -972,6 +973,7 @@ async fn render_bind_group_rebinding(ctx: TestingContext) {
                 | wgpu::TextureUsages::RENDER_ATTACHMENT
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
     });
     ctx.queue.write_texture(
@@ -1032,6 +1034,7 @@ async fn render_bind_group_rebinding(ctx: TestingContext) {
         format: wgpu::TextureFormat::Rgba8Unorm,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     let target_view = target.create_view(&Default::default());
     let readback = ReadbackBuffers::new(&ctx.device, &target);
@@ -1092,12 +1095,12 @@ async fn render_bind_group_rebinding(ctx: TestingContext) {
         .await;
 }
 
-#[gpu_test]
+#[apply(gpu_test!)]
 static RENDER_BIND_GROUP_REBINDING: GpuTestConfiguration = GpuTestConfiguration::new()
     .parameters(TestParameters::default().limits(wgpu::Limits::downlevel_defaults()))
     .run_async(render_bind_group_rebinding);
 
-#[gpu_test]
+#[apply(gpu_test!)]
 static RESOURCE_BINDINGS_ACROSS_STAGES_AND_PASSES: GpuTestConfiguration =
     GpuTestConfiguration::new()
         .parameters(
@@ -1138,6 +1141,7 @@ async fn resource_bindings_across_stages_and_passes(ctx: TestingContext) {
             format: TextureFormat::Rgba8Unorm,
             usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         ctx.queue.write_texture(
             texture.as_image_copy(),
@@ -1331,6 +1335,7 @@ async fn resource_bindings_across_stages_and_passes(ctx: TestingContext) {
         format: TextureFormat::R32Uint,
         usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     let target_view = target.create_view(&Default::default());
     let readback = device.create_buffer(&BufferDescriptor {

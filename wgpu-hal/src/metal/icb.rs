@@ -810,8 +810,11 @@ impl super::CommandEncoder {
         // A single labeled compute encoder holds every generation dispatch
         // for the pass, which keeps encoder switches minimal and gives GPU
         // captures/profilers one legible "ICB generation" node per pass.
-        let raw = self.raw_cmd_buf.as_ref().unwrap();
-        let compute = raw.computeCommandEncoder().unwrap();
+        let compute = self
+            .raw_command_buffer()
+            .unwrap()
+            .computeCommandEncoder()
+            .unwrap();
         compute.setLabel(
             self.shared
                 .hal_label("wgpu multi-draw ICB generation")

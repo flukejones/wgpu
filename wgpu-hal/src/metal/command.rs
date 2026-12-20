@@ -22,7 +22,12 @@ use super::{
 };
 use crate::CommandEncoder as _;
 use alloc::{borrow::ToOwned as _, sync::Arc, vec::Vec};
-use core::{ffi::c_void, mem::{self, size_of}, ops::Range, ptr::NonNull};
+use core::{
+    ffi::c_void,
+    mem::{self, size_of},
+    ops::Range,
+    ptr::NonNull,
+};
 use smallvec::SmallVec;
 use wgpu_sync::atomic;
 
@@ -734,7 +739,7 @@ impl crate::CommandEncoder for super::CommandEncoder {
         Ok(super::CommandBuffer {
             raw,
             queue_shared: Arc::clone(&self.queue_shared),
-            _icb_resources: core::mem::take(&mut self.deferred_multi_draw_resources),
+            _icb_resources: mem::take(&mut self.deferred_multi_draw_resources),
         })
     }
 
@@ -1631,7 +1636,11 @@ impl crate::CommandEncoder for super::CommandEncoder {
             buffer_index as usize,
         );
 
-        let changed = self.state.vertex_buffer_size_map.insert(buffer_index, binding.size) != Some(binding.size);
+        let changed = self
+            .state
+            .vertex_buffer_size_map
+            .insert(buffer_index, binding.size)
+            != Some(binding.size);
         if changed || self.state.stage_infos.vs.sizes_slot.map(u32::from) == Some(buffer_index) {
             self.temp.binding_sizes.vs.dirty = true;
         }
