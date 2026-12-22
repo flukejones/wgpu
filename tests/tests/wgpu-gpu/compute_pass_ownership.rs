@@ -44,7 +44,6 @@ async fn compute_pass_resource_ownership(ctx: TestingContext) {
     let ResourceSetup {
         gpu_buffer,
         cpu_buffer,
-        buffer_size,
         indirect_buffer,
         bind_group,
         pipeline,
@@ -54,6 +53,12 @@ async fn compute_pass_resource_ownership(ctx: TestingContext) {
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
 
+    {
+        let mut first = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+        first.set_pipeline(&pipeline);
+        first.set_bind_group(0, &bind_group, &[]);
+        first.dispatch_workgroups(1, 1, 1);
+    }
     {
         let mut cpass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
         cpass.set_pipeline(&pipeline);
@@ -69,7 +74,12 @@ async fn compute_pass_resource_ownership(ctx: TestingContext) {
             .unwrap();
     }
 
-    assert_compute_pass_executed_normally(encoder, gpu_buffer, cpu_buffer, buffer_size, ctx).await;
+    ctx.queue.submit([encoder.finish()]);
+    let readback = ctx
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    let result = read_result(readback, gpu_buffer, cpu_buffer, ctx).await;
+    assert_eq!(result, [4.0, 8.0, 12.0, 16.0]);
 }
 
 #[apply(gpu_test!)]
@@ -86,7 +96,6 @@ async fn compute_pass_query_set_ownership_pipeline_statistics(ctx: TestingContex
     let ResourceSetup {
         gpu_buffer,
         cpu_buffer,
-        buffer_size,
         indirect_buffer: _,
         bind_group,
         pipeline,
@@ -119,7 +128,8 @@ async fn compute_pass_query_set_ownership_pipeline_statistics(ctx: TestingContex
             .unwrap();
     }
 
-    assert_compute_pass_executed_normally(encoder, gpu_buffer, cpu_buffer, buffer_size, ctx).await;
+    let result = read_result(encoder, gpu_buffer, cpu_buffer, ctx).await;
+    assert_eq!(result, [2.0, 4.0, 6.0, 8.0]);
 }
 
 #[apply(gpu_test!)]
@@ -134,7 +144,6 @@ async fn compute_pass_query_set_ownership_timestamps(ctx: TestingContext) {
     let ResourceSetup {
         gpu_buffer,
         cpu_buffer,
-        buffer_size,
         indirect_buffer: _,
         bind_group,
         pipeline,
@@ -177,7 +186,8 @@ async fn compute_pass_query_set_ownership_timestamps(ctx: TestingContext) {
             .unwrap();
     }
 
-    assert_compute_pass_executed_normally(encoder, gpu_buffer, cpu_buffer, buffer_size, ctx).await;
+    let result = read_result(encoder, gpu_buffer, cpu_buffer, ctx).await;
+    assert_eq!(result, [2.0, 4.0, 6.0, 8.0]);
 }
 
 #[apply(gpu_test!)]
@@ -193,7 +203,6 @@ async fn compute_pass_keep_encoder_alive(ctx: TestingContext) {
     let ResourceSetup {
         gpu_buffer: _,
         cpu_buffer: _,
-        buffer_size: _,
         indirect_buffer,
         bind_group,
         pipeline,
@@ -229,14 +238,13 @@ async fn compute_pass_keep_encoder_alive(ctx: TestingContext) {
     valid(&ctx.device, || drop(cpass));
 }
 
-async fn assert_compute_pass_executed_normally(
+async fn read_result(
     mut encoder: wgpu::CommandEncoder,
     gpu_buffer: wgpu::Buffer,
     cpu_buffer: wgpu::Buffer,
-    buffer_size: u64,
     ctx: TestingContext,
-) {
-    encoder.copy_buffer_to_buffer(&gpu_buffer, 0, &cpu_buffer, 0, buffer_size);
+) -> [f32; 4] {
+    encoder.copy_buffer_to_buffer(&gpu_buffer, 0, &cpu_buffer, 0, gpu_buffer.size());
     ctx.queue.submit([encoder.finish()]);
     cpu_buffer.slice(..).map_async(wgpu::MapMode::Read, |_| ());
     ctx.async_poll(wgpu::PollType::wait_indefinitely())
@@ -245,8 +253,7 @@ async fn assert_compute_pass_executed_normally(
 
     let data = cpu_buffer.slice(..).get_mapped_range().unwrap();
 
-    let floats: &[f32] = bytemuck::cast_slice(&data);
-    assert_eq!(floats, [2.0, 4.0, 6.0, 8.0]);
+    bytemuck::pod_read_unaligned(&data)
 }
 
 // Setup ------------------------------------------------------------
@@ -254,7 +261,6 @@ async fn assert_compute_pass_executed_normally(
 struct ResourceSetup {
     gpu_buffer: wgpu::Buffer,
     cpu_buffer: wgpu::Buffer,
-    buffer_size: u64,
 
     indirect_buffer: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
@@ -341,7 +347,6 @@ fn resource_setup(ctx: &TestingContext) -> ResourceSetup {
     ResourceSetup {
         gpu_buffer,
         cpu_buffer,
-        buffer_size,
         indirect_buffer,
         bind_group,
         pipeline,

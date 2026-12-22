@@ -623,22 +623,25 @@ pub(super) fn encode_compute_pass(
     parent_state: &mut EncodingState<InnerCommandEncoder>,
     mut base: BasePass<ArcComputeCommand, Infallible>,
     mut timestamp_writes: Option<PassTimestampWrites>,
+    share_metal_buffer: bool,
 ) -> Result<(), ComputePassError> {
     let pass_scope = PassErrorScope::Pass;
 
     let device = parent_state.device;
 
-    // We automatically keep extending command buffers over time, and because
-    // we want to insert a command buffer _before_ what we're about to record,
-    // we need to make sure to close the previous one.
-    parent_state
-        .raw_encoder
-        .close_if_open()
-        .map_pass_err(pass_scope)?;
-    let raw_encoder = parent_state
-        .raw_encoder
-        .open_pass(base.label.as_deref())
-        .map_pass_err(pass_scope)?;
+    let raw_encoder = if share_metal_buffer {
+        parent_state.raw_encoder.open().map_pass_err(pass_scope)?
+    } else {
+        // Leave room for a separate pre-pass before this pass.
+        parent_state
+            .raw_encoder
+            .close_if_open()
+            .map_pass_err(pass_scope)?;
+        parent_state
+            .raw_encoder
+            .open_pass(base.label.as_deref())
+            .map_pass_err(pass_scope)?
+    };
 
     let mut debug_scope_depth = 0;
 
@@ -873,6 +876,18 @@ pub(super) fn encode_compute_pass(
         intermediate_trackers,
         ..
     } = state;
+
+    if share_metal_buffer {
+        // Metal tracks hazards between encoders. Only the core resource trackers need advancing.
+        debug_assert!(pending_discard_init_fixups.is_empty());
+        CommandEncoder::insert_barriers_from_tracker(
+            parent_state.raw_encoder.open().map_pass_err(pass_scope)?,
+            parent_state.tracker,
+            &intermediate_trackers,
+            parent_state.snatch_guard,
+        );
+        return Ok(());
+    }
 
     // Stop the current command encoder.
     parent_state.raw_encoder.close().map_pass_err(pass_scope)?;

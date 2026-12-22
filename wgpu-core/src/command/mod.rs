@@ -1119,6 +1119,27 @@ impl CommandEncoder {
             );
         }
 
+        // Compute-only encoders have no discarded attachments to clear between passes.
+        let share_metal_buffer = device.backend() == wgt::Backend::Metal
+            && commands.len() > 1
+            && commands.iter().all(|command| {
+                let ArcCommand::RunComputePass {
+                    pass,
+                    timestamp_writes: None,
+                } = command
+                else {
+                    return false;
+                };
+                !pass.commands.iter().any(|cmd| {
+                    matches!(
+                        cmd,
+                        ArcComputeCommand::WriteTimestamp { .. }
+                            | ArcComputeCommand::BeginPipelineStatisticsQuery { .. }
+                            | ArcComputeCommand::EndPipelineStatisticsQuery
+                    )
+                })
+            });
+
         for command in commands {
             if matches!(
                 command,
@@ -1188,7 +1209,12 @@ impl CommandEncoder {
                             "Begin encoding compute pass with '{}' label",
                             pass.label.as_deref().unwrap_or("")
                         );
-                        let res = compute::encode_compute_pass(&mut state, pass, timestamp_writes);
+                        let res = compute::encode_compute_pass(
+                            &mut state,
+                            pass,
+                            timestamp_writes,
+                            share_metal_buffer,
+                        );
                         match res.as_ref() {
                             Err(err) => {
                                 api_log!("Finished encoding compute pass ({err:?})")
