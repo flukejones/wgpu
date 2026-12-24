@@ -48,6 +48,10 @@ Bottom level categories:
 
 - When a device is lost or destroyed, `Device::poll` now completes pending `Queue::on_submitted_work_done` callbacks, fails pending `map_async` calls, and invokes the device-lost callback immediately without waiting for in-flight submissions to drain, and no longer panics when a fence query reports device loss. By @lexoliu in [#11169](https://github.com/gfx-rs/wgpu/pull/11169).
 
+#### Metal
+
+- Report a command buffer that ends with an error, such as one terminated by the GPU watchdog, as a device loss instead of a successful completion. By @lexoliu in [#10875](https://github.com/gfx-rs/wgpu/pull/10875).
+
 ## v31.0.1 (2026-12-04)
 
 ### Bug Fixes

@@ -1,15 +1,45 @@
-use std::{num::NonZeroU64, time::Duration};
+use std::{
+    num::NonZeroU64,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use wgpu::{
     Backends, BindGroupDescriptor, BindGroupEntry, BindGroupLayoutDescriptor, BindGroupLayoutEntry,
     BindingResource, BindingType, BufferBindingType, BufferDescriptor, BufferUsages, CommandBuffer,
-    CommandEncoderDescriptor, ComputePassDescriptor, ComputePipelineDescriptor,
-    PipelineLayoutDescriptor, PollType, ShaderModuleDescriptor, ShaderSource, ShaderStages,
+    CommandEncoderDescriptor, ComputePassDescriptor, Extent3d, FragmentState, MapMode, Operations,
+    PollType, RenderPassColorAttachment, RenderPassDescriptor, RenderPipelineDescriptor,
+    ShaderModuleDescriptor, ShaderSource, ShaderStages, TexelCopyBufferInfo, TexelCopyBufferLayout,
+    TextureDescriptor, TextureDimension, TextureFormat, TextureUsages, TextureViewDescriptor,
+    VertexState, COPY_BYTES_PER_ROW_ALIGNMENT,
 };
 
 use wgpu_test::{
     apply, gpu_test, FailureCase, GpuTestConfiguration, GpuTestInitializer, TestParameters,
     TestingContext,
+};
+
+const LONG_RUNNING_SHADER: &str = r#"
+@vertex
+fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+    let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+    return vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+}
+
+@fragment
+fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+    var x = pos.x;
+    for (var i = 0u; i < 200000000u; i++) {
+        x = fract(x * 1.0001 + 0.37);
+    }
+    return vec4<f32>(1.0 + x, 0.0, 0.0, 1.0);
+}
+"#;
+
+const LONG_RUNNING_TARGET_SIZE: Extent3d = Extent3d {
+    width: COPY_BYTES_PER_ROW_ALIGNMENT / 4,
+    height: 64,
+    depth_or_array_layers: 1,
 };
 
 pub fn all_tests(vec: &mut Vec<GpuTestInitializer>) {
@@ -27,6 +57,13 @@ pub fn all_tests(vec: &mut Vec<GpuTestInitializer>) {
         WAIT_AFTER_BAD_SUBMISSION,
         WAIT_ON_FAILED_SUBMISSION,
     ]);
+}
+
+#[derive(Debug)]
+enum Event {
+    DeviceLost(String),
+    WorkDone,
+    Mapped(bool),
 }
 
 fn generate_dummy_work(ctx: &TestingContext) -> CommandBuffer {
@@ -94,10 +131,11 @@ static WAIT: GpuTestConfiguration = GpuTestConfiguration::new()
 /// previously hang waiting for `MTLCommandBufferStatus::Completed`, when the actual status
 /// was the terminal `MTLCommandBufferStatus::Error`.
 ///
-/// At present this test expects no hang. <https://github.com/gfx-rs/wgpu/issues/9545>
-/// proposes propagating the failure by losing the device. If that is implemented, this test
-/// should be updated accordingly. Care may be needed to avoid flakiness in cases where no
-/// termination occurs.
+/// Also covers <https://github.com/gfx-rs/wgpu/issues/9545>: when the command buffer is
+/// terminated, the device must be lost before the queue's work-done callback fires, and a
+/// pending `map_async` must fail. The watchdog does not always terminate the command
+/// buffer, so if the device is not lost, the mapped buffer must hold the shader's output.
+/// The loop runs in a fragment shader because Metal may let a long compute pass finish.
 #[apply(gpu_test!)]
 static WAIT_INDEFINITELY_LONG_RUNNING: GpuTestConfiguration = GpuTestConfiguration::new()
     .parameters(
@@ -106,90 +144,134 @@ static WAIT_INDEFINITELY_LONG_RUNNING: GpuTestConfiguration = GpuTestConfigurati
             .skip(FailureCase::backend(!Backends::METAL)),
     )
     .run_async(|ctx| async move {
-        const SHADER: &str = r#"
-@group(0) @binding(0) var<storage, read_write> buf: array<u32>;
-
-@compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-    var x: u32 = gid.x ^ 0xDEADBEEFu;
-    for (var i: u32 = 0u; i < 5000000u; i++) {
-        x ^= x << 13u;
-        x ^= x >> 17u;
-        x ^= x << 5u;
-    }
-    buf[gid.x] = x;
-}
-"#;
-
-        const N_THREADS: u32 = 1024 * 64;
-
         let module = ctx.device.create_shader_module(ShaderModuleDescriptor {
             label: None,
-            source: ShaderSource::Wgsl(SHADER.into()),
+            source: ShaderSource::Wgsl(LONG_RUNNING_SHADER.into()),
         });
-        let buffer = ctx.device.create_buffer(&BufferDescriptor {
+        let target = ctx.device.create_texture(&TextureDescriptor {
             label: None,
-            size: (N_THREADS as u64) * 4,
-            usage: BufferUsages::STORAGE,
+            size: LONG_RUNNING_TARGET_SIZE,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::R32Float,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let view = target.create_view(&TextureViewDescriptor::default());
+        let readback = ctx.device.create_buffer(&BufferDescriptor {
+            label: None,
+            size: u64::from(COPY_BYTES_PER_ROW_ALIGNMENT * LONG_RUNNING_TARGET_SIZE.height),
+            usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let bind_group_layout = ctx
-            .device
-            .create_bind_group_layout(&BindGroupLayoutDescriptor {
-                label: None,
-                entries: &[BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: ShaderStages::COMPUTE,
-                    ty: BindingType::Buffer {
-                        ty: BufferBindingType::Storage { read_only: false },
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                }],
-            });
-        let pipeline_layout = ctx
-            .device
-            .create_pipeline_layout(&PipelineLayoutDescriptor {
-                label: None,
-                bind_group_layouts: &[Some(&bind_group_layout)],
-                immediate_size: 0,
-            });
+        let events = Arc::new(Mutex::new(Vec::new()));
+        ctx.device.set_device_lost_callback({
+            let events = Arc::clone(&events);
+            move |_reason, message| events.lock().unwrap().push(Event::DeviceLost(message))
+        });
         let pipeline = ctx
             .device
-            .create_compute_pipeline(&ComputePipelineDescriptor {
+            .create_render_pipeline(&RenderPipelineDescriptor {
                 label: None,
-                layout: Some(&pipeline_layout),
-                module: &module,
-                entry_point: Some("main"),
-                compilation_options: Default::default(),
+                layout: None,
+                vertex: VertexState {
+                    module: &module,
+                    entry_point: Some("vs"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                fragment: Some(FragmentState {
+                    module: &module,
+                    entry_point: Some("fs"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(target.format().into())],
+                }),
+                multiview_mask: None,
                 cache: None,
             });
-        let bind_group = ctx.device.create_bind_group(&BindGroupDescriptor {
-            label: None,
-            layout: &bind_group_layout,
-            entries: &[BindGroupEntry {
-                binding: 0,
-                resource: buffer.as_entire_binding(),
-            }],
-        });
         let mut encoder = ctx
             .device
             .create_command_encoder(&CommandEncoderDescriptor::default());
         {
-            let mut cpass = encoder.begin_compute_pass(&ComputePassDescriptor::default());
-            cpass.set_pipeline(&pipeline);
-            cpass.set_bind_group(0, &bind_group, &[]);
-            cpass.dispatch_workgroups(N_THREADS / 64, 1, 1);
+            let mut rpass = encoder.begin_render_pass(&RenderPassDescriptor {
+                color_attachments: &[Some(RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: Operations::default(),
+                })],
+                ..Default::default()
+            });
+            rpass.set_pipeline(&pipeline);
+            rpass.draw(0..3, 0..1);
         }
+        encoder.copy_texture_to_buffer(
+            target.as_image_copy(),
+            TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(COPY_BYTES_PER_ROW_ALIGNMENT),
+                    rows_per_image: None,
+                },
+            },
+            LONG_RUNNING_TARGET_SIZE,
+        );
         ctx.queue.submit(Some(encoder.finish()));
 
-        // TODO(https://github.com/gfx-rs/wgpu/issues/9545): `wgpu` should raise an error
-        // for the terminated command buffer (e.g. lose the device), and this test should
-        // check for the expected error. Care may be needed to avoid flakiness in cases
-        // where no termination occurs.
+        let events_for_map = Arc::clone(&events);
+        readback.map_async(MapMode::Read, .., move |result| {
+            events_for_map
+                .lock()
+                .unwrap()
+                .push(Event::Mapped(result.is_ok()));
+        });
+        let events_for_work_done = Arc::clone(&events);
+        ctx.queue.on_submitted_work_done(move || {
+            events_for_work_done.lock().unwrap().push(Event::WorkDone);
+        });
 
         ctx.async_poll(PollType::wait_indefinitely()).await.unwrap();
+
+        let events = events.lock().unwrap();
+        let lost = events
+            .iter()
+            .position(|e| matches!(e, Event::DeviceLost(_)));
+        let work_done = events
+            .iter()
+            .position(|e| matches!(e, Event::WorkDone))
+            .expect("on_submitted_work_done did not fire");
+        let mapped = events
+            .iter()
+            .find_map(|e| match e {
+                Event::Mapped(ok) => Some(*ok),
+                _ => None,
+            })
+            .expect("map_async callback did not fire");
+        match lost {
+            Some(lost) => {
+                let Event::DeviceLost(message) = &events[lost] else {
+                    unreachable!();
+                };
+                assert!(!message.is_empty(), "events: {events:?}");
+                assert!(lost < work_done, "events: {events:?}");
+                assert!(!mapped, "events: {events:?}");
+            }
+            None => {
+                assert!(mapped, "events: {events:?}");
+                let data = readback.get_mapped_range(..).unwrap();
+                let texels: &[f32] = bytemuck::cast_slice(&data);
+                assert!(
+                    texels.iter().all(|x| (1.0..=2.0).contains(x)),
+                    "the command buffer failed without losing the device"
+                );
+            }
+        }
     });
 
 #[apply(gpu_test!)]
