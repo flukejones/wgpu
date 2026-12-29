@@ -13,7 +13,6 @@
                OpName %output0 "output0"
                OpName %output1 "output1"
                OpDecorate %output0 Location 0
-               OpDecorate %output0 Index 0
                OpDecorate %output1 Location 0
                OpDecorate %output1 Index 1
        %void = OpTypeVoid

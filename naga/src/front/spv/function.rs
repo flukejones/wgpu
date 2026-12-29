@@ -504,8 +504,28 @@ impl<I: Iterator<Item = u32>> super::Frontend<I> {
             }
         }
 
-        for (member_index, member) in members.iter().enumerate() {
+        // SPIR-V defaults Index to zero. Naga marks both sources only for a dual-source pair.
+        let fragment = ep.stage == crate::ShaderStage::Fragment;
+        let dual_source = fragment
+            && members.iter().any(|member| {
+                matches!(
+                    member.binding,
+                    Some(crate::Binding::Location {
+                        location: 0,
+                        blend_src: Some(1),
+                        ..
+                    })
+                )
+            });
+        for (member_index, member) in members.iter_mut().enumerate() {
             match member.binding {
+                Some(crate::Binding::Location {
+                    location,
+                    ref mut blend_src,
+                    ..
+                }) if fragment && blend_src.unwrap_or(0) == 0 => {
+                    *blend_src = (dual_source && location == 0).then_some(0);
+                }
                 Some(crate::Binding::BuiltIn(crate::BuiltIn::Position { .. }))
                     if self.options.adjust_coordinate_space =>
                 {

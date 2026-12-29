@@ -10,6 +10,7 @@ use crate::front::spv::{
     LookupExpression, LookupHelper as _, LookupLoadOverride, MergeBlockInformation, PhiExpression,
     SignAnchor,
 };
+use crate::proc::{Conclusion, OverloadSet as _};
 use crate::Handle;
 
 impl<I: Iterator<Item = u32>> Frontend<I> {
@@ -1782,11 +1783,10 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
 
                         let arg_count = fun.argument_count();
                         inst.expect(base_wc + arg_count as u16)?;
-                        let arg = {
-                            let arg_id = self.next()?;
-                            let lexp = self.lookup_expression.lookup(arg_id)?;
-                            get_expr_handle!(arg_id, lexp)
-                        };
+                        let arg_id = self.next()?;
+                        let lexp = self.lookup_expression.lookup(arg_id)?;
+                        let arg_type_id = lexp.type_id;
+                        let arg = get_expr_handle!(arg_id, lexp);
                         let arg1 = if arg_count > 1 {
                             let arg_id = self.next()?;
                             let lexp = self.lookup_expression.lookup(arg_id)?;
@@ -1816,10 +1816,41 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                             arg2,
                             arg3,
                         };
+                        let mut handle = ctx.expressions.append(expr, span);
+                        if matches!(fun, Mf::Modf | Mf::Frexp) {
+                            let arg_ty = self.lookup_type.lookup(arg_type_id)?.handle;
+                            let ty = self.lookup_type.lookup(result_type_id)?.handle;
+                            let types = &ctx.module.types;
+                            if !matches!(types[ty].inner, crate::TypeInner::Struct { .. }) {
+                                return Err(Error::InvalidInnerType(result_type_id));
+                            }
+                            let overloads = fun.overloads().arg(0, &types[arg_ty].inner, types);
+                            if overloads.is_empty() {
+                                return Err(Error::InvalidInnerType(arg_type_id));
+                            }
+                            let Conclusion::Predeclared(result) =
+                                overloads.most_preferred().conclusion
+                            else {
+                                return Err(Error::InvalidInnerType(result_type_id));
+                            };
+
+                            // SPIR-V can store the result in a separately named struct.
+                            if ctx.module.generate_predeclared_type(result) != ty {
+                                let base = handle;
+                                let components = (0..2)
+                                    .map(|index| {
+                                        let field = crate::Expression::AccessIndex { base, index };
+                                        ctx.expressions.append(field, span)
+                                    })
+                                    .collect();
+                                let value = crate::Expression::Compose { ty, components };
+                                handle = ctx.expressions.append(value, span);
+                            }
+                        }
                         self.lookup_expression.insert(
                             result_id,
                             LookupExpression {
-                                handle: ctx.expressions.append(expr, span),
+                                handle,
                                 type_id: result_type_id,
                                 block_id,
                             },
