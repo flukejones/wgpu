@@ -9,6 +9,58 @@ use crate::{
 
 pub type BlockId = u32;
 
+// SPIR-V assigns each matrix column its own location for 16- and 32-bit components.
+fn interface_slots(
+    module: &mut crate::Module,
+    ty: Handle<crate::Type>,
+    binding: Option<crate::Binding>,
+    variable_id: u32,
+) -> Result<
+    (
+        Handle<crate::Type>,
+        impl ExactSizeIterator<Item = Option<crate::Binding>>,
+    ),
+    Error,
+> {
+    let (ty, count) = match (&module.types[ty].inner, &binding) {
+        (
+            &crate::TypeInner::Matrix {
+                columns,
+                rows,
+                scalar,
+            },
+            &Some(crate::Binding::Location { location, .. }),
+        ) if scalar.width <= 4 => {
+            let count = columns as u32;
+            location
+                .checked_add(count - 1)
+                .ok_or(Error::InvalidBinding(variable_id))?;
+            let column = crate::Type {
+                name: None,
+                inner: crate::TypeInner::Vector { size: rows, scalar },
+            };
+            (
+                module.types.insert(column, module.types.get_span(ty)),
+                count,
+            )
+        }
+        _ => (ty, 1),
+    };
+    Ok((
+        ty,
+        (0..count).map(move |index| {
+            let mut slot = binding.clone();
+            if let Some(crate::Binding::Location {
+                ref mut location, ..
+            }) = slot
+            {
+                *location += index;
+            }
+            slot
+        }),
+    ))
+}
+
 impl<I: Iterator<Item = u32>> super::Frontend<I> {
     // Registers a function call. It will generate a dummy handle to call, which
     // gets resolved after all the functions are processed.
@@ -340,10 +392,47 @@ impl<I: Iterator<Item = u32>> super::Frontend<I> {
             let lvar = self.lookup_variable.lookup(v_id)?;
             if let super::Variable::Input(ref arg) = lvar.inner {
                 let span = module.global_variables.get_span(lvar.handle);
-                let arg_expr = function.expressions.append(
-                    crate::Expression::FunctionArgument(function.arguments.len() as u32),
-                    span,
-                );
+                let (ty, mut slots) = interface_slots(module, arg.ty, arg.binding.clone(), v_id)?;
+                let mut add_argument = |name, mut binding: Option<crate::Binding>| {
+                    if ep.stage == crate::ShaderStage::Fragment {
+                        if let Some(ref mut binding) = binding {
+                            binding.apply_default_interpolation(&module.types[ty].inner);
+                        }
+                    }
+                    let expr = function.expressions.append(
+                        crate::Expression::FunctionArgument(function.arguments.len() as u32),
+                        span,
+                    );
+                    function
+                        .arguments
+                        .push(crate::FunctionArgument { name, ty, binding });
+                    expr
+                };
+                let arg_expr = if slots.len() == 1 {
+                    add_argument(
+                        arg.name.clone(),
+                        slots.next().ok_or(Error::InvalidBinding(v_id))?,
+                    )
+                } else {
+                    let components = slots
+                        .enumerate()
+                        .map(|(index, binding)| {
+                            let name = arg.name.as_ref().map(|name| format!("{name}_{index}"));
+                            add_argument(name, binding)
+                        })
+                        .collect();
+                    let mut emitter = Emitter::default();
+                    emitter.start(&function.expressions);
+                    let matrix = function.expressions.append(
+                        crate::Expression::Compose {
+                            ty: arg.ty,
+                            components,
+                        },
+                        span,
+                    );
+                    function.body.extend(emitter.finish(&function.expressions));
+                    matrix
+                };
                 let load_expr = if arg.ty == module.global_variables[lvar.handle].ty {
                     arg_expr
                 } else {
@@ -370,14 +459,6 @@ impl<I: Iterator<Item = u32>> super::Frontend<I> {
                     },
                     span,
                 );
-
-                let mut arg = arg.clone();
-                if ep.stage == crate::ShaderStage::Fragment {
-                    if let Some(ref mut binding) = arg.binding {
-                        binding.apply_default_interpolation(&module.types[arg.ty].inner);
-                    }
-                }
-                function.arguments.push(arg);
             }
         }
         // 2. call the wrapped function
@@ -478,27 +559,43 @@ impl<I: Iterator<Item = u32>> super::Frontend<I> {
                             ));
                         }
                     }
-                    ref inner => {
-                        let mut binding = result.binding.clone();
-                        if let Some(ref mut binding) = binding {
-                            if ep.stage == crate::ShaderStage::Vertex {
-                                binding.apply_default_interpolation(inner);
-                            }
+                    _ => {
+                        let (ty, slots) =
+                            interface_slots(module, result.ty, result.binding.clone(), v_id)?;
+                        let split = slots.len() > 1;
+                        if split {
+                            self.layouter
+                                .update(module.to_ctx())
+                                .map_err(|_| Error::InvalidBinding(v_id))?;
                         }
-
-                        let member_alignment = self.layouter[result.ty].alignment;
-                        next_member_offset = member_alignment.round_up(next_member_offset);
-                        members.push(crate::StructMember {
-                            name: None,
-                            ty: result.ty,
-                            binding,
-                            offset: next_member_offset,
-                        });
-                        struct_alignment = struct_alignment.max(member_alignment);
-                        next_member_offset += self.layouter[result.ty].size;
-                        // populate just the globals first, then do `Load` in a
-                        // separate step, so that we can get a range.
-                        components.push(expr_handle);
+                        let layout = self.layouter[ty];
+                        struct_alignment = struct_alignment.max(layout.alignment);
+                        for (index, mut binding) in slots.enumerate() {
+                            if let Some(ref mut binding) = binding {
+                                if ep.stage == crate::ShaderStage::Vertex {
+                                    binding.apply_default_interpolation(&module.types[ty].inner);
+                                }
+                            }
+                            next_member_offset = layout.alignment.round_up(next_member_offset);
+                            members.push(crate::StructMember {
+                                name: None,
+                                ty,
+                                binding,
+                                offset: next_member_offset,
+                            });
+                            next_member_offset += layout.size;
+                            components.push(if split {
+                                function.expressions.append(
+                                    crate::Expression::AccessIndex {
+                                        base: expr_handle,
+                                        index: index as u32,
+                                    },
+                                    span,
+                                )
+                            } else {
+                                expr_handle
+                            });
+                        }
                     }
                 }
             }
