@@ -296,7 +296,7 @@ impl BlockContext<'_> {
                 Ok(MaybeKnown::Computed(length_id))
             }
             Err(err) => {
-                log::error!("Sequence length for {sequence:?} failed: {err}");
+                shader_log!(error, "Sequence length for {sequence:?} failed: {err}");
                 Err(Error::Validation("indexable length"))
             }
         }

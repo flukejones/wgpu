@@ -308,7 +308,7 @@ impl<'a> ResolveContext<'a> {
                         },
                         Ti::BindingArray { base, .. } => Ti::Pointer { base, space },
                         ref other => {
-                            log::error!("Access sub-type {other:?}");
+                            shader_log!(error, "Access sub-type {other:?}");
                             return Err(ResolveError::InvalidSubAccess {
                                 ty: base,
                                 indexed: false,
@@ -318,7 +318,7 @@ impl<'a> ResolveContext<'a> {
                 }
                 Ti::BindingArray { base, .. } => TypeResolution::Handle(base),
                 ref other => {
-                    log::error!("Access type {other:?}");
+                    shader_log!(error, "Access type {other:?}");
                     return Err(ResolveError::InvalidAccess {
                         expr: base,
                         indexed: false,
@@ -404,7 +404,7 @@ impl<'a> ResolveContext<'a> {
                         }
                         Ti::BindingArray { base, .. } => Ti::Pointer { base, space },
                         ref other => {
-                            log::error!("Access index sub-type {other:?}");
+                            shader_log!(error, "Access index sub-type {other:?}");
                             return Err(ResolveError::InvalidSubAccess {
                                 ty: ty_base,
                                 indexed: true,
@@ -413,7 +413,7 @@ impl<'a> ResolveContext<'a> {
                     }),
                     Ti::BindingArray { base, .. } => TypeResolution::Handle(base),
                     ref other => {
-                        log::error!("Access index type {other:?}");
+                        shader_log!(error, "Access index type {other:?}");
                         return Err(ResolveError::InvalidAccess {
                             expr: base,
                             indexed: true,
@@ -424,7 +424,7 @@ impl<'a> ResolveContext<'a> {
             crate::Expression::Splat { size, value } => match *past(value)?.inner_with(types) {
                 Ti::Scalar(scalar) => TypeResolution::Value(Ti::Vector { size, scalar }),
                 ref other => {
-                    log::error!("Scalar type {other:?}");
+                    shader_log!(error, "Scalar type {other:?}");
                     return Err(ResolveError::InvalidScalar(value));
                 }
             },
@@ -437,7 +437,7 @@ impl<'a> ResolveContext<'a> {
                     TypeResolution::Value(Ti::Vector { size, scalar })
                 }
                 ref other => {
-                    log::error!("Vector type {other:?}");
+                    shader_log!(error, "Vector type {other:?}");
                     return Err(ResolveError::InvalidVector(vector));
                 }
             },
@@ -488,7 +488,7 @@ impl<'a> ResolveContext<'a> {
                     None => Ti::Scalar(scalar),
                 }),
                 ref other => {
-                    log::error!("Pointer {pointer:?} type {other:?}");
+                    shader_log!(error, "Pointer {pointer:?} type {other:?}");
                     return Err(ResolveError::InvalidPointer(pointer));
                 }
             },
@@ -508,7 +508,7 @@ impl<'a> ResolveContext<'a> {
                     size: crate::VectorSize::Quad,
                 }),
                 ref other => {
-                    log::error!("Image type {other:?}");
+                    shader_log!(error, "Image type {other:?}");
                     return Err(ResolveError::InvalidImage(image));
                 }
             },
@@ -530,7 +530,7 @@ impl<'a> ResolveContext<'a> {
                     },
                 }),
                 ref other => {
-                    log::error!("Image type {other:?}");
+                    shader_log!(error, "Image type {other:?}");
                     return Err(ResolveError::InvalidImage(image));
                 }
             },
@@ -548,7 +548,7 @@ impl<'a> ResolveContext<'a> {
                         },
                     },
                     ref other => {
-                        log::error!("Image type {other:?}");
+                        shader_log!(error, "Image type {other:?}");
                         return Err(ResolveError::InvalidImage(image));
                     }
                 },
@@ -692,7 +692,8 @@ impl<'a> ResolveContext<'a> {
                 use crate::proc::OverloadSet as _;
 
                 let mut overloads = fun.overloads();
-                log::debug!(
+                shader_log!(
+                    debug,
                     "initial overloads for {fun:?}, {:#?}",
                     overloads.for_debug(types)
                 );
@@ -706,7 +707,8 @@ impl<'a> ResolveContext<'a> {
 
                 let res_arg = past(arg)?;
                 overloads = overloads.arg(0, res_arg.inner_with(types), types);
-                log::debug!(
+                shader_log!(
+                    debug,
                     "overloads after arg 0 of type {:?}: {:#?}",
                     res_arg.for_debug(types),
                     overloads.for_debug(types)
@@ -715,7 +717,8 @@ impl<'a> ResolveContext<'a> {
                 if let Some(arg1) = arg1 {
                     let res_arg1 = past(arg1)?;
                     overloads = overloads.arg(1, res_arg1.inner_with(types), types);
-                    log::debug!(
+                    shader_log!(
+                        debug,
                         "overloads after arg 1 of type {:?}: {:#?}",
                         res_arg1.for_debug(types),
                         overloads.for_debug(types)

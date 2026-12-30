@@ -1524,7 +1524,8 @@ impl<W: Write> Writer<W> {
         // If the plain form of the expression is not what we need, emit the
         // operator necessary to correct that.
         let plain = self.plain_form_indirection(expr, module, func_ctx);
-        log::trace!(
+        shader_log!(
+            trace,
             "expression {:?}={:?} is {:?}, expected {:?}",
             expr,
             func_ctx.expressions[expr],

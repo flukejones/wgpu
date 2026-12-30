@@ -93,32 +93,33 @@ impl crate::proc::overloads::OverloadSet for List {
     }
 
     fn arg(&self, i: usize, arg_ty: &ir::TypeInner, types: &crate::UniqueArena<ir::Type>) -> Self {
-        log::debug!("arg {i} of type {:?}", arg_ty.for_debug(types));
+        shader_log!(debug, "arg {i} of type {:?}", arg_ty.for_debug(types));
         self.filter(|rule| {
             if log::log_enabled!(log::Level::Debug) {
-                log::debug!("    considering rule {:?}", rule.for_debug(types));
+                shader_log!(debug, "    considering rule {:?}", rule.for_debug(types));
                 match rule.arguments.get(i) {
                     Some(rule_ty) => {
                         let rule_ty = rule_ty.inner_with(types);
                         if arg_ty.non_struct_equivalent(rule_ty, types) {
-                            log::debug!("    types are equivalent");
+                            shader_log!(debug, "    types are equivalent");
                         } else {
                             match arg_ty.automatically_converts_to(rule_ty, types) {
                                 Some((from, to)) => {
-                                    log::debug!(
+                                    shader_log!(
+                                        debug,
                                         "    converts automatically from {:?} to {:?}",
                                         from.for_debug(),
                                         to.for_debug()
                                     );
                                 }
                                 None => {
-                                    log::debug!("    no conversion possible");
+                                    shader_log!(debug, "    no conversion possible");
                                 }
                             }
                         }
                     }
                     None => {
-                        log::debug!("    argument index {i} out of bounds");
+                        shader_log!(debug, "    argument index {i} out of bounds");
                     }
                 }
             }

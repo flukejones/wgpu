@@ -102,7 +102,7 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
             let start = self.data_offset;
             let inst = self.next_inst()?;
             let span = crate::Span::from(start..(start + 4 * (inst.wc as usize)));
-            log::debug!("\t\t{:?} [{}]", inst.op, inst.wc);
+            shader_log!(debug, "\t\t{:?} [{}]", inst.op, inst.wc);
 
             match inst.op {
                 Op::Line => {
@@ -151,7 +151,7 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                         .remove(&result_id)
                         .and_then(|decor| decor.name);
                     if let Some(ref name) = name {
-                        log::debug!("\t\t\tid={result_id} name={name}");
+                        shader_log!(debug, "\t\t\tid={result_id} name={name}");
                     }
                     let lookup_ty = self.lookup_type.lookup(result_type_id)?;
                     let var_handle = ctx.local_arena.append(
@@ -237,7 +237,7 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                     let result_type_id = self.next()?;
                     let result_id = self.next()?;
                     let base_id = self.next()?;
-                    log::trace!("\t\t\tlooking up expr {base_id:?}");
+                    shader_log!(trace, "\t\t\tlooking up expr {base_id:?}");
 
                     let mut acex = {
                         let lexp = self.lookup_expression.lookup(base_id)?;
@@ -272,7 +272,7 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
 
                     for _ in 4..inst.wc {
                         let access_id = self.next()?;
-                        log::trace!("\t\t\tlooking up index expr {access_id:?}");
+                        shader_log!(trace, "\t\t\tlooking up index expr {access_id:?}");
                         let index_expr = self.lookup_expression.lookup(access_id)?.clone();
                         let index_expr_handle = get_expr_handle!(access_id, &index_expr);
                         let index_expr_data = &ctx.expressions[index_expr.handle];
@@ -289,7 +289,7 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                             _ => None,
                         };
 
-                        log::trace!("\t\t\tlooking up type {:?}", acex.type_id);
+                        shader_log!(trace, "\t\t\tlooking up type {:?}", acex.type_id);
                         let type_lookup = self.lookup_type.lookup(acex.type_id)?;
                         let ty = &ctx.module.types[type_lookup.handle];
                         acex = match ty.inner {
@@ -553,13 +553,13 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                     let result_type_id = self.next()?;
                     let result_id = self.next()?;
                     let base_id = self.next()?;
-                    log::trace!("\t\t\tlooking up expr {base_id:?}");
+                    shader_log!(trace, "\t\t\tlooking up expr {base_id:?}");
                     let mut lexp = self.lookup_expression.lookup(base_id)?.clone();
                     lexp.handle = get_expr_handle!(base_id, &lexp);
                     let mut row_major = false;
                     for _ in 4..inst.wc {
                         let index = self.next()?;
-                        log::trace!("\t\t\tlooking up type {:?}", lexp.type_id);
+                        shader_log!(trace, "\t\t\tlooking up type {:?}", lexp.type_id);
                         let type_lookup = self.lookup_type.lookup(lexp.type_id)?;
                         let inner = &ctx.module.types[type_lookup.handle].inner;
                         if row_major && matches!(*inner, crate::TypeInner::Matrix { .. }) {
@@ -587,7 +587,7 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                                 .base_id
                                 .ok_or(Error::InvalidAccessType(lexp.type_id))?,
                             ref other => {
-                                log::warn!("composite type {other:?}");
+                                shader_log!(warn, "composite type {other:?}");
                                 return Err(Error::UnsupportedType(type_lookup.handle));
                             }
                         };
@@ -665,7 +665,7 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                     let mut components = Vec::with_capacity(inst.wc as usize - 3);
                     for _ in 3..inst.wc {
                         let comp_id = self.next()?;
-                        log::trace!("\t\t\tlooking up expr {comp_id:?}");
+                        shader_log!(trace, "\t\t\tlooking up expr {comp_id:?}");
                         let lexp = self.lookup_expression.lookup(comp_id)?;
                         let handle = get_expr_handle!(comp_id, lexp);
                         components.push(handle);
@@ -2497,7 +2497,7 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                         block.push(crate::Statement::ControlBarrier(flags), span);
                         emitter.start(ctx.expressions);
                     } else {
-                        log::warn!("Unsupported barrier execution scope: {exec_scope}");
+                        shader_log!(warn, "Unsupported barrier execution scope: {exec_scope}");
                     }
                 }
                 Op::MemoryBarrier => {
@@ -2926,7 +2926,7 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                     let _memory_semantics_id = self.next()?;
                     let span = self.span_from_with_op(start);
 
-                    log::trace!("\t\t\tlooking up expr {pointer_id:?}");
+                    shader_log!(trace, "\t\t\tlooking up expr {pointer_id:?}");
                     let p_lexp_handle =
                         get_expr_handle!(pointer_id, self.lookup_expression.lookup(pointer_id)?);
 
@@ -2956,11 +2956,11 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                     let value_id = self.next()?;
                     let span = self.span_from_with_op(start);
 
-                    log::trace!("\t\t\tlooking up pointer expr {pointer_id:?}");
+                    shader_log!(trace, "\t\t\tlooking up pointer expr {pointer_id:?}");
                     let p_lexp_handle =
                         get_expr_handle!(pointer_id, self.lookup_expression.lookup(pointer_id)?);
 
-                    log::trace!("\t\t\tlooking up value expr {pointer_id:?}");
+                    shader_log!(trace, "\t\t\tlooking up value expr {pointer_id:?}");
                     let v_lexp_handle =
                         get_expr_handle!(value_id, self.lookup_expression.lookup(value_id)?);
 
@@ -3062,11 +3062,11 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                         body_idx,
                     )?;
 
-                    log::trace!("\t\t\tlooking up value expr {value_id:?}");
+                    shader_log!(trace, "\t\t\tlooking up value expr {value_id:?}");
                     let v_lexp_handle =
                         get_expr_handle!(value_id, self.lookup_expression.lookup(value_id)?);
 
-                    log::trace!("\t\t\tlooking up comparator expr {value_id:?}");
+                    shader_log!(trace, "\t\t\tlooking up comparator expr {value_id:?}");
                     let c_lexp_handle = get_expr_handle!(
                         comparator_id,
                         self.lookup_expression.lookup(comparator_id)?

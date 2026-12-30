@@ -20,6 +20,7 @@ all-features = true
 
 [features]
 default = []
+scoped-logging = []
 dot-out = []
 glsl-in = ["dep:pp-rs"]
 glsl-out = []

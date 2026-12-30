@@ -927,7 +927,7 @@ impl FunctionInfo {
                                     // error here. Once we actually support warning-level
                                     // diagnostic items, then we won't need this non-compliant hack:
                                     // <https://github.com/gfx-rs/wgpu/issues/6458>
-                                    |e, level| log::log!(level, "{e}"),
+                                    |e, level| shader_log!(log, level, "{e}"),
                                 )?;
                             }
                         }

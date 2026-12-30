@@ -74,7 +74,8 @@ impl<T: 'static> HandleMap<T> {
     /// If we thought `old` wouldn't be used in the compacted module, return
     /// `None`.
     pub fn try_adjust(&self, old: Handle<T>) -> Option<Handle<T>> {
-        log::trace!(
+        shader_log!(
+            trace,
             "adjusting {} handle [{}] -> [{:?}]",
             core::any::type_name::<T>(),
             old.index(),

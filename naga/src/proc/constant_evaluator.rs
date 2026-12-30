@@ -1110,7 +1110,7 @@ impl<'a> ConstantEvaluator<'a> {
 
     fn check(&self, expr: Handle<Expression>) -> Result<(), ConstantEvaluatorError> {
         if !self.expression_kind_tracker.is_const(expr) {
-            log::debug!("check: SubexpressionsAreNotConstant");
+            shader_log!(debug, "check: SubexpressionsAreNotConstant");
             return Err(ConstantEvaluatorError::SubexpressionsAreNotConstant);
         }
         Ok(())
@@ -1242,7 +1242,7 @@ impl<'a> ConstantEvaluator<'a> {
         expr: &Expression,
         span: Span,
     ) -> Result<Handle<Expression>, ConstantEvaluatorError> {
-        log::trace!("try_eval_and_append: {expr:?}");
+        shader_log!(trace, "try_eval_and_append: {expr:?}");
         match *expr {
             Expression::Constant(c) if self.is_global_arena() => {
                 // "See through" the constant and use its initializer.
@@ -2661,7 +2661,10 @@ impl<'a> ConstantEvaluator<'a> {
                         _ => return make_error(),
                     }),
                     _ => {
-                        log::debug!("Constant evaluator refused to convert value to {target:?}");
+                        shader_log!(
+                            debug,
+                            "Constant evaluator refused to convert value to {target:?}"
+                        );
                         return make_error();
                     }
                 };
@@ -3571,7 +3574,7 @@ impl<'a> ConstantEvaluator<'a> {
                 self.register_evaluated_expr(Expression::Splat { size, value }, span)
             }
             _ => {
-                log::debug!("copy_from: SubexpressionsAreNotConstant");
+                shader_log!(debug, "copy_from: SubexpressionsAreNotConstant");
                 Err(ConstantEvaluatorError::SubexpressionsAreNotConstant)
             }
         }
@@ -3681,7 +3684,7 @@ impl<'a> ConstantEvaluator<'a> {
                 Tr::Value(TypeInner::Vector { scalar, size })
             }
             _ => {
-                log::debug!("resolve_type: SubexpressionsAreNotConstant");
+                shader_log!(debug, "resolve_type: SubexpressionsAreNotConstant");
                 return Err(ConstantEvaluatorError::SubexpressionsAreNotConstant);
             }
         };

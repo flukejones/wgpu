@@ -44,7 +44,7 @@ impl crate::diagnostic_filter::Severity {
     ) -> crate::front::wgsl::Result<'a, ()> {
         self.report_diag(err, |e, level| {
             let e = e.as_parse_error(source);
-            log::log!(level, "{}", e.emit_to_string(source));
+            shader_log!(log, level, "{}", e.emit_to_string(source));
         })
     }
 }

@@ -13,6 +13,8 @@ use core::{
 
 use arrayvec::ArrayVec;
 use bitflags::Flags;
+#[cfg(feature = "transient-shaders")]
+use core::convert::Infallible;
 use scopeguard::{guard, ScopeGuard};
 use smallvec::SmallVec;
 use wgpu_sync::atomic::{AtomicU8, Ordering};
@@ -249,6 +251,26 @@ impl DeviceState {
             _ => unreachable!("invalid DeviceState value: {value}"),
         }
     }
+}
+
+/// An owned graphics program with no application pipeline cache.
+#[cfg(feature = "transient-shaders")]
+pub type TransientRenderPipelineDescriptor<'a> = pipeline::RenderPipelineDescriptor<
+    'a,
+    Arc<binding_model::PipelineLayout>,
+    naga::Module,
+    Infallible,
+>;
+
+/// Failure categories that cannot carry compiler output.
+#[cfg(feature = "transient-shaders")]
+#[derive(Debug, PartialEq, Eq)]
+pub enum TransientPipelineError {
+    UnsupportedBackend,
+    Tracing,
+    Vertex,
+    Fragment,
+    Pipeline,
 }
 
 /// Structure describing a logical device. Some members are internally mutable,
@@ -4727,6 +4749,72 @@ impl Device {
         Ok(pipeline)
     }
 
+    /// Validate and compile owned modules synchronously on Metal. No trace,
+    /// shader handles, diagnostic text or compiler IR escapes this call.
+    #[cfg(feature = "transient-shaders")]
+    pub fn create_transient_render_pipeline(
+        self: &Arc<Self>,
+        desc: TransientRenderPipelineDescriptor<'_>,
+    ) -> Result<Arc<pipeline::RenderPipeline>, TransientPipelineError> {
+        if self.backend() != wgt::Backend::Metal {
+            return Err(TransientPipelineError::UnsupportedBackend);
+        }
+        #[cfg(feature = "trace")]
+        if self.trace.lock().is_some() {
+            return Err(TransientPipelineError::Tracing);
+        }
+        naga::without_logging(|| {
+            let vertex = pipeline::VertexState {
+                stage: self.transient_stage(desc.vertex.stage, TransientPipelineError::Vertex)?,
+                buffers: desc.vertex.buffers,
+            };
+            let fragment = match desc.fragment {
+                Some(fragment) => Some(pipeline::FragmentState {
+                    stage: self
+                        .transient_stage(fragment.stage, TransientPipelineError::Fragment)?,
+                    targets: fragment.targets,
+                }),
+                None => None,
+            };
+            let graphics = pipeline::RenderPipelineDescriptor {
+                label: desc.label,
+                layout: desc.layout,
+                vertex,
+                fragment,
+                primitive: desc.primitive,
+                depth_stencil: desc.depth_stencil,
+                multisample: desc.multisample,
+                multiview_mask: desc.multiview_mask,
+                cache: None,
+            };
+            self.create_render_pipeline_or_error_inner(graphics.into(), false)
+                .map_err(|_error| TransientPipelineError::Pipeline)
+        })
+    }
+
+    #[cfg(feature = "transient-shaders")]
+    fn transient_stage<'a>(
+        self: &Arc<Self>,
+        stage: pipeline::ProgrammableStageDescriptor<'a, naga::Module>,
+        failure: TransientPipelineError,
+    ) -> Result<pipeline::ProgrammableStageDescriptor<'a>, TransientPipelineError> {
+        let module = self
+            .create_shader_module_inner(
+                &pipeline::ShaderModuleDescriptor {
+                    label: None,
+                    runtime_checks: wgt::ShaderRuntimeChecks::checked(),
+                },
+                pipeline::ShaderModuleSource::Naga(Cow::Owned(stage.module)),
+            )
+            .map_err(|_error| failure)?;
+        Ok(pipeline::ProgrammableStageDescriptor {
+            module,
+            entry_point: stage.entry_point,
+            constants: stage.constants,
+            zero_initialize_workgroup_memory: true,
+        })
+    }
+
     /// Creates a render pipeline. If the creation fails,
     /// it will handle error in device and return an invalid render pipeline.
     ///
@@ -4738,7 +4826,7 @@ impl Device {
         profiling::scope!("Device::create_render_pipeline");
 
         let render_pipeline = self
-            .create_render_pipeline_or_error_inner(desc.clone())
+            .create_render_pipeline_or_error_inner(desc.clone(), true)
             .unwrap_or_else(|err| {
                 if let pipeline::CreatePipelineError::Internal { stage, ref message } = err {
                     log::error!("Shader translation error for stage {stage:?}: {message}");
@@ -4772,7 +4860,7 @@ impl Device {
         desc: pipeline::ResolvedGeneralRenderPipelineDescriptor,
     ) -> Result<Arc<pipeline::RenderPipeline>, pipeline::CreatePipelineError> {
         let label = desc.label.to_string();
-        match self.create_render_pipeline_or_error_inner(desc) {
+        match self.create_render_pipeline_or_error_inner(desc, true) {
             Err(e) if e.webgpu_error_type() == wgt::error::ErrorType::DeviceLost => Ok(
                 pipeline::RenderPipeline::invalid(self.clone(), label.to_string()),
             ),
@@ -4783,6 +4871,7 @@ impl Device {
     fn create_render_pipeline_or_error_inner(
         self: &Arc<Self>,
         desc: pipeline::ResolvedGeneralRenderPipelineDescriptor,
+        retain_modules: bool,
     ) -> Result<Arc<pipeline::RenderPipeline>, pipeline::CreatePipelineError> {
         use wgt::TextureFormatFeatureFlags as Tfff;
 
@@ -5260,13 +5349,15 @@ impl Device {
                             .map_err(|err| pipeline::RenderError::ColorState(*i as u8, err))?;
                     }
                     _ => {
-                        log::debug!(
-                            "The fragment stage {:?} output @location({}) values are ignored",
-                            fragment_stage
-                                .as_ref()
-                                .map_or("", |stage| stage.entry_point.as_str()),
-                            i
-                        );
+                        if naga::logging_enabled() {
+                            log::debug!(
+                                "The fragment stage {:?} output @location({}) values are ignored",
+                                fragment_stage
+                                    .as_ref()
+                                    .map_or("", |stage| stage.entry_point.as_str()),
+                                i
+                            );
+                        }
                     }
                 }
             }
@@ -5430,7 +5521,10 @@ impl Device {
                 flags |= pipeline::PipelineFlags::WRITES_STENCIL;
             }
         }
-        let shader_modules = {
+        // Metal owns the compiled functions once pipeline creation returns.
+        let shader_modules = if !retain_modules {
+            ArrayVec::new()
+        } else {
             let mut shader_modules = ArrayVec::new();
             match desc.vertex {
                 pipeline::RenderPipelineVertexProcessor::Vertex(vertex) => {
@@ -5855,6 +5949,60 @@ mod tests {
         instance::InstanceBuilder,
         resource::{BufferAccessError, BufferDescriptor},
     };
+    #[cfg(all(metal, feature = "transient-shaders", feature = "wgsl"))]
+    use {hal::api::Metal, naga::front::wgsl::parse_str, wgt::TextureFormat};
+
+    #[cfg(all(metal, feature = "transient-shaders", feature = "wgsl"))]
+    #[test]
+    fn transient_metal_pipeline_drops_modules_and_redacts_errors() {
+        let mut builder = InstanceBuilder::new(
+            "test",
+            wgt::InstanceDescriptor::new_without_display_handle(),
+            None,
+        );
+        builder.try_add_hal(Metal);
+        let instance = builder.build();
+        let adapter = instance
+            .enumerate_adapters(wgt::Backends::METAL, false)
+            .pop()
+            .unwrap();
+        let (device, _queue) = adapter
+            .request_device(&wgt::DeviceDescriptor::default())
+            .unwrap();
+        let targets = [Some(TextureFormat::Rgba8Unorm.into())];
+        let stage = |source| pipeline::ProgrammableStageDescriptor {
+            module: parse_str(source).unwrap(),
+            entry_point: None,
+            constants: Default::default(),
+            zero_initialize_workgroup_memory: true,
+        };
+        let compile = |fragment| {
+            device.create_transient_render_pipeline(pipeline::RenderPipelineDescriptor {
+                label: None,
+                layout: None,
+                vertex: pipeline::VertexState {
+                    stage: stage(
+                        "@vertex fn v() -> @builtin(position) vec4f { return vec4f(0,0,0,1); }",
+                    ),
+                    buffers: Cow::Borrowed(&[]),
+                },
+                fragment: Some(pipeline::FragmentState {
+                    stage: stage(fragment),
+                    targets: Cow::Borrowed(&targets),
+                }),
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let good = compile("@fragment fn f() -> @location(0) vec4f { return vec4f(1); }").unwrap();
+        assert!(good._shader_modules.is_empty());
+        let bad = compile("@fragment fn private_name() -> @location(0) vec4u { return vec4u(1); }");
+        assert_eq!(bad.unwrap_err(), TransientPipelineError::Pipeline);
+        assert!(naga::logging_enabled());
+    }
 
     fn test_device_and_queue() -> (Arc<Device>, Arc<Queue>) {
         let backend_options = wgt::BackendOptions {

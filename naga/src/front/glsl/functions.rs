@@ -556,7 +556,7 @@ impl Frontend {
                 continue;
             }
 
-            log::trace!("Testing overload {overload_idx}");
+            shader_log!(trace, "Testing overload {overload_idx}");
 
             // Stores whether the current overload matches exactly the function call
             let mut exact = true;
@@ -587,7 +587,7 @@ impl Frontend {
                 let overload_param_ty = &ctx.module.types[*overload_parameter].inner;
                 let call_arg_ty = ctx.get_type(call_argument.0);
 
-                log::trace!(
+                shader_log!(trace,
                     "Testing parameter {i}\n\tOverload = {overload_param_ty:?}\n\tCall = {call_arg_ty:?}"
                 );
 

@@ -94,7 +94,7 @@ pub trait ForDebug: Sized {
     ///
     ///     # use naga::common::ForDebug;
     ///     # let scalar: naga::Scalar = naga::Scalar::F32;
-    ///     log::debug!("My scalar: {:?}", scalar.for_debug());
+    ///     shader_log!(debug, "My scalar: {:?}", scalar.for_debug());
     fn for_debug(self) -> DiagnosticDebug<Self> {
         DiagnosticDebug(self)
     }
@@ -115,7 +115,7 @@ pub trait ForDebugWithTypes: Sized {
     ///     # let inner = TypeInner::Scalar(Scalar::F32);
     ///     # let span = Span::UNDEFINED;
     ///     # let handle = types.insert(Type { name: None, inner }, span);
-    ///     log::debug!("My type: {:?}", handle.for_debug(&types));
+    ///     shader_log!(debug, "My type: {:?}", handle.for_debug(&types));
     fn for_debug(self, types: &UniqueArena<Type>) -> DiagnosticDebug<(Self, &UniqueArena<Type>)> {
         DiagnosticDebug((self, types))
     }

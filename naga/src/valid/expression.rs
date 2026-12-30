@@ -412,7 +412,7 @@ impl super::Validator {
                     | Ti::ValuePointer { size: Some(_), .. }
                     | Ti::BindingArray { .. } => {}
                     ref other => {
-                        log::debug!("Indexing of {other:?}");
+                        shader_log!(debug, "Indexing of {other:?}");
                         return Err(ExpressionError::InvalidBaseType(base));
                     }
                 };
@@ -423,7 +423,7 @@ impl super::Validator {
                         ..
                     }) => {}
                     ref other => {
-                        log::debug!("Indexing by {other:?}");
+                        shader_log!(debug, "Indexing by {other:?}");
                         return Err(ExpressionError::InvalidIndexType(index));
                     }
                 }
@@ -481,7 +481,7 @@ impl super::Validator {
                         }
                         Ti::Struct { ref members, .. } => members.len() as u32,
                         ref other => {
-                            log::debug!("Indexing of {other:?}");
+                            shader_log!(debug, "Indexing of {other:?}");
                             return Err(ExpressionError::InvalidBaseType(top));
                         }
                     };
@@ -497,7 +497,7 @@ impl super::Validator {
             E::Splat { size: _, value } => match resolver[value] {
                 Ti::Scalar { .. } => ShaderStages::all(),
                 ref other => {
-                    log::debug!("Splat scalar type {other:?}");
+                    shader_log!(debug, "Splat scalar type {other:?}");
                     return Err(ExpressionError::InvalidSplatType(value));
                 }
             },
@@ -509,7 +509,7 @@ impl super::Validator {
                 let vec_size = match resolver[vector] {
                     Ti::Vector { size: vec_size, .. } => vec_size,
                     ref other => {
-                        log::debug!("Swizzle vector type {other:?}");
+                        shader_log!(debug, "Swizzle vector type {other:?}");
                         return Err(ExpressionError::InvalidVectorType(vector));
                     }
                 };
@@ -564,7 +564,7 @@ impl super::Validator {
                             && !matches!(module.types[base].inner, Ti::HitObject) => {}
                     Ti::ValuePointer { .. } => {}
                     ref other => {
-                        log::debug!("Loading {other:?}");
+                        shader_log!(debug, "Loading {other:?}");
                         return Err(ExpressionError::InvalidPointerType(pointer));
                     }
                 }
@@ -1058,7 +1058,7 @@ impl super::Validator {
                                 Sk::Bool | Sk::AbstractInt | Sk::AbstractFloat => false,
                             },
                             ref other => {
-                                log::debug!("Op {op:?} left type {other:?}");
+                                shader_log!(debug, "Op {op:?} left type {other:?}");
                                 false
                             }
                         }
@@ -1070,7 +1070,7 @@ impl super::Validator {
                             ..
                         } => left_inner == right_inner,
                         ref other => {
-                            log::debug!("Op {op:?} left type {other:?}");
+                            shader_log!(debug, "Op {op:?} left type {other:?}");
                             false
                         }
                     },
@@ -1080,7 +1080,7 @@ impl super::Validator {
                             Sk::Float | Sk::AbstractInt | Sk::AbstractFloat => false,
                         },
                         ref other => {
-                            log::debug!("Op {op:?} left type {other:?}");
+                            shader_log!(debug, "Op {op:?} left type {other:?}");
                             false
                         }
                     },
@@ -1090,7 +1090,7 @@ impl super::Validator {
                             Sk::Bool | Sk::Float | Sk::AbstractInt | Sk::AbstractFloat => false,
                         },
                         ref other => {
-                            log::debug!("Op {op:?} left type {other:?}");
+                            shader_log!(debug, "Op {op:?} left type {other:?}");
                             false
                         }
                     },
@@ -1099,7 +1099,7 @@ impl super::Validator {
                             Ti::Scalar(scalar) => (Ok(None), scalar),
                             Ti::Vector { size, scalar } => (Ok(Some(size)), scalar),
                             ref other => {
-                                log::debug!("Op {op:?} base type {other:?}");
+                                shader_log!(debug, "Op {op:?} base type {other:?}");
                                 (Err(()), Sc::BOOL)
                             }
                         };
@@ -1110,7 +1110,7 @@ impl super::Validator {
                                 scalar: Sc { kind: Sk::Uint, .. },
                             } => Ok(Some(size)),
                             ref other => {
-                                log::debug!("Op {op:?} shift type {other:?}");
+                                shader_log!(debug, "Op {op:?} shift type {other:?}");
                                 Err(())
                             }
                         };
@@ -1121,12 +1121,14 @@ impl super::Validator {
                     }
                 };
                 if !good {
-                    log::debug!(
+                    shader_log!(
+                        debug,
                         "Left: {:?} of type {:?}",
                         function.expressions[left],
                         left_inner
                     );
-                    log::debug!(
+                    shader_log!(
+                        debug,
                         "Right: {:?} of type {:?}",
                         function.expressions[right],
                         right_inner
@@ -1218,7 +1220,7 @@ impl super::Validator {
                             ..
                         } => {}
                         ref other => {
-                            log::debug!("All/Any of type {other:?}");
+                            shader_log!(debug, "All/Any of type {other:?}");
                             return Err(ExpressionError::InvalidBooleanVector(argument));
                         }
                     },
@@ -1226,7 +1228,7 @@ impl super::Validator {
                         Ti::Scalar(scalar) | Ti::Vector { scalar, .. }
                             if scalar.kind == Sk::Float => {}
                         ref other => {
-                            log::debug!("Float test of type {other:?}");
+                            shader_log!(debug, "Float test of type {other:?}");
                             return Err(ExpressionError::InvalidFloatArgument(argument));
                         }
                     },
@@ -1261,7 +1263,8 @@ impl super::Validator {
 
                 // Start with the set of all overloads available for `fun`.
                 let mut overloads = fun.overloads();
-                log::debug!(
+                shader_log!(
+                    debug,
                     "initial overloads for {:?}: {:#?}",
                     fun,
                     overloads.for_debug(&module.types)
@@ -1278,13 +1281,14 @@ impl super::Validator {
                     // Remove overloads that cannot accept an `i`'th
                     // argument arguments of type `ty`.
                     overloads = overloads.arg(i, ty, &module.types);
-                    log::debug!(
+                    shader_log!(
+                        debug,
                         "overloads after arg {i}: {:#?}",
                         overloads.for_debug(&module.types)
                     );
 
                     if overloads.is_empty() {
-                        log::debug!("all overloads eliminated");
+                        shader_log!(debug, "all overloads eliminated");
                         return Err(ExpressionError::InvalidArgumentType(fun, i as u32, expr));
                     }
                 }
@@ -1361,7 +1365,7 @@ impl super::Validator {
                     }
                 }
                 ref other => {
-                    log::debug!("Array length of {other:?}");
+                    shader_log!(debug, "Array length of {other:?}");
                     return Err(ExpressionError::InvalidArrayType(expr));
                 }
             },
@@ -1376,12 +1380,12 @@ impl super::Validator {
                 } => match resolver.types[base].inner {
                     Ti::RayQuery { .. } => ShaderStages::all(),
                     ref other => {
-                        log::debug!("Intersection result of a pointer to {other:?}");
+                        shader_log!(debug, "Intersection result of a pointer to {other:?}");
                         return Err(ExpressionError::InvalidRayQueryType(query));
                     }
                 },
                 ref other => {
-                    log::debug!("Intersection result of {other:?}");
+                    shader_log!(debug, "Intersection result of {other:?}");
                     return Err(ExpressionError::InvalidRayQueryType(query));
                 }
             },
@@ -1399,12 +1403,12 @@ impl super::Validator {
                             | ShaderStages::MISS
                     }
                     ref other => {
-                        log::debug!("Hit object query of a pointer to {other:?}");
+                        shader_log!(debug, "Hit object query of a pointer to {other:?}");
                         return Err(ExpressionError::InvalidHitObjectType(hit_object));
                     }
                 },
                 ref other => {
-                    log::debug!("Hit object query of {other:?}");
+                    shader_log!(debug, "Hit object query of {other:?}");
                     return Err(ExpressionError::InvalidHitObjectType(hit_object));
                 }
             },
@@ -1420,12 +1424,12 @@ impl super::Validator {
                         vertex_return: true,
                     } => ShaderStages::all(),
                     ref other => {
-                        log::debug!("Intersection result of a pointer to {other:?}");
+                        shader_log!(debug, "Intersection result of a pointer to {other:?}");
                         return Err(ExpressionError::InvalidRayQueryType(query));
                     }
                 },
                 ref other => {
-                    log::debug!("Intersection result of {other:?}");
+                    shader_log!(debug, "Intersection result of {other:?}");
                     return Err(ExpressionError::InvalidRayQueryType(query));
                 }
             },
@@ -1450,7 +1454,7 @@ impl super::Validator {
                     match resolver[operand] {
                         Ti::CooperativeMatrix { role, .. } if role == expected_role => {}
                         ref other => {
-                            log::debug!("{expected_role:?} operand type: {other:?}");
+                            shader_log!(debug, "{expected_role:?} operand type: {other:?}");
                             return Err(ExpressionError::InvalidCooperativeOperand(a));
                         }
                     }

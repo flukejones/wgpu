@@ -120,6 +120,9 @@ wgsl = ["wgpu-core?/wgsl"]
 ## Enable accepting naga IR shaders as input.
 naga-ir = ["dep:naga"]
 
+## Validated one-shot Metal render pipelines from owned Naga modules.
+transient-shaders = ["metal", "naga-ir", "wgpu-core?/transient-shaders"]
+
 #! ### Assertions and Serialization
 # --------------------------------------------------------------------
 ## Apply run-time checks, even in release builds. These are in addition

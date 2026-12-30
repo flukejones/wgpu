@@ -109,6 +109,43 @@ extern crate alloc;
 
 extern crate naga_types as nt;
 
+#[cfg(feature = "scoped-logging")]
+use core::cell::Cell;
+#[cfg(feature = "scoped-logging")]
+std::thread_local! {
+    static QUIET: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Run a synchronous translation without forwarding Naga diagnostics to the logger.
+/// This only affects the current thread. The caller still owns all returned errors.
+#[cfg(feature = "scoped-logging")]
+pub fn without_logging<T>(translate: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            QUIET.set(self.0);
+        }
+    }
+    let _restore = Restore(QUIET.replace(true));
+    translate()
+}
+
+/// Whether the calling thread permits shader diagnostics.
+pub fn logging_enabled() -> bool {
+    #[cfg(feature = "scoped-logging")]
+    return !QUIET.get();
+    #[cfg(not(feature = "scoped-logging"))]
+    true
+}
+
+macro_rules! shader_log {
+    ($level:ident, $($args:tt)*) => {{
+        if $crate::logging_enabled() {
+            log::$level!($($args)*);
+        }
+    }};
+}
+
 mod arena;
 pub mod back;
 pub mod common;

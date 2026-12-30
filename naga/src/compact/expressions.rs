@@ -48,7 +48,8 @@ impl ExpressionTracer<'_> {
     /// [fe]: crate::Function::expressions
     /// [ce]: crate::Module::global_expressions
     pub fn trace_expressions(&mut self) {
-        log::trace!(
+        shader_log!(
+            trace,
             "entering trace_expression of {}",
             if self.global_expressions_used.is_some() {
                 "function expressions"
@@ -68,7 +69,7 @@ impl ExpressionTracer<'_> {
                 continue;
             }
 
-            log::trace!("tracing new expression {expr:?}");
+            shader_log!(trace, "tracing new expression {expr:?}");
             self.trace_expression(expr);
         }
     }

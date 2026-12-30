@@ -934,7 +934,7 @@ impl super::Validator {
     ) -> Result<(), GlobalVariableError> {
         use super::TypeFlags;
 
-        log::debug!("var {var:?}");
+        shader_log!(debug, "var {var:?}");
         let inner_ty = match gctx.types[var.ty].inner {
             // A binding array is (mostly) supposed to behave the same as a
             // series of individually bound resources, so we can (mostly)
@@ -1605,8 +1605,11 @@ impl super::Validator {
                 }
             };
             if !allowed_usage.contains(usage) {
-                log::warn!("\tUsage error for: {var:?}");
-                log::warn!("\tAllowed usage: {allowed_usage:?}, requested: {usage:?}");
+                shader_log!(warn, "\tUsage error for: {var:?}");
+                shader_log!(
+                    warn,
+                    "\tAllowed usage: {allowed_usage:?}, requested: {usage:?}"
+                );
                 return Err(EntryPointError::InvalidGlobalUsage(var_handle, usage)
                     .with_span_handle(var_handle, &module.global_variables));
             }

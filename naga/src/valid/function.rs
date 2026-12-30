@@ -460,13 +460,14 @@ impl super::Validator {
             space: pointer_space,
         } = *pointer_inner
         else {
-            log::error!("Atomic operation on type {:?}", *pointer_inner);
+            shader_log!(error, "Atomic operation on type {:?}", *pointer_inner);
             return Err(AtomicError::InvalidPointer(pointer)
                 .with_span_handle(pointer, context.expressions)
                 .into_other());
         };
         let crate::TypeInner::Atomic(pointer_scalar) = context.types[pointer_base].inner else {
-            log::error!(
+            shader_log!(
+                error,
                 "Atomic pointer to type {:?}",
                 context.types[pointer_base].inner
             );
@@ -478,13 +479,13 @@ impl super::Validator {
         // The `value` operand must be a scalar of the same type as the atomic.
         let value_inner = context.resolve_type_inner(value, &self.valid_expression_set)?;
         let crate::TypeInner::Scalar(value_scalar) = *value_inner else {
-            log::error!("Atomic operand type {:?}", *value_inner);
+            shader_log!(error, "Atomic operand type {:?}", *value_inner);
             return Err(AtomicError::InvalidOperand(value)
                 .with_span_handle(value, context.expressions)
                 .into_other());
         };
         if pointer_scalar != value_scalar {
-            log::error!("Atomic operand type {:?}", *value_inner);
+            shader_log!(error, "Atomic operand type {:?}", *value_inner);
             return Err(AtomicError::InvalidOperand(value)
                 .with_span_handle(value, context.expressions)
                 .into_other());
@@ -517,7 +518,7 @@ impl super::Validator {
                             .capabilities
                             .contains(super::Capabilities::SHADER_INT64_ATOMIC_MIN_MAX)
                         {
-                            log::error!("Int64 min-max atomic operations are not supported");
+                            shader_log!(error, "Int64 min-max atomic operations are not supported");
                             return Err(AtomicError::MissingCapability(
                                 super::Capabilities::SHADER_INT64_ATOMIC_MIN_MAX,
                             )
@@ -526,7 +527,7 @@ impl super::Validator {
                         }
                     } else {
                         // Otherwise, we require the full 64-bit atomic capability.
-                        log::error!("Int64 atomic operations are not supported");
+                        shader_log!(error, "Int64 atomic operations are not supported");
                         return Err(AtomicError::MissingCapability(
                             super::Capabilities::SHADER_INT64_ATOMIC_ALL_OPS,
                         )
@@ -544,7 +545,7 @@ impl super::Validator {
                     .capabilities
                     .contains(super::Capabilities::SHADER_FLOAT32_ATOMIC)
                 {
-                    log::error!("Float32 atomic operations are not supported");
+                    shader_log!(error, "Float32 atomic operations are not supported");
                     return Err(AtomicError::MissingCapability(
                         super::Capabilities::SHADER_FLOAT32_ATOMIC,
                     )
@@ -557,13 +558,14 @@ impl super::Validator {
                         | crate::AtomicFunction::Subtract
                         | crate::AtomicFunction::Exchange { compare: None }
                 ) {
-                    log::error!("Float32 atomic operation {fun:?} is not supported");
+                    shader_log!(error, "Float32 atomic operation {fun:?} is not supported");
                     return Err(AtomicError::InvalidOperator(*fun)
                         .with_span_handle(value, context.expressions)
                         .into_other());
                 }
                 if !matches!(pointer_space, crate::AddressSpace::Storage { .. }) {
-                    log::error!(
+                    shader_log!(
+                        error,
                         "Float32 atomic operations are only supported in the Storage address space"
                     );
                     return Err(AtomicError::InvalidAddressSpace(pointer_space)
@@ -606,7 +608,8 @@ impl super::Validator {
                     let compare_inner =
                         context.resolve_type_inner(compare, &self.valid_expression_set)?;
                     if !compare_inner.non_struct_equivalent(value_inner, context.types) {
-                        log::error!(
+                        shader_log!(
+                            error,
                             "Atomic exchange comparison has a different type from the value"
                         );
                         return Err(AtomicError::InvalidOperand(compare)
@@ -663,7 +666,7 @@ impl super::Validator {
             None => {
                 // Exchange operations must always produce a value.
                 if let crate::AtomicFunction::Exchange { compare: None } = *fun {
-                    log::error!("Atomic exchange's value is unused");
+                    shader_log!(error, "Atomic exchange's value is unused");
                     return Err(AtomicError::MissingReturnValue
                         .with_span_static(span, "atomic exchange operation")
                         .into_other());
@@ -687,7 +690,7 @@ impl super::Validator {
             crate::TypeInner::Scalar(scalar) => (true, scalar),
             crate::TypeInner::Vector { scalar, .. } => (false, scalar),
             _ => {
-                log::error!("Subgroup operand type {argument_inner:?}");
+                shader_log!(error, "Subgroup operand type {argument_inner:?}");
                 return Err(SubgroupError::InvalidOperand(argument)
                     .with_span_handle(argument, context.expressions)
                     .into_other());
@@ -704,7 +707,7 @@ impl super::Validator {
             (sk::Sint | sk::Uint, sg::And | sg::Or | sg::Xor) if scalar.width >= 4 => {}
 
             (_, _) => {
-                log::error!("Subgroup operand type {argument_inner:?}");
+                shader_log!(error, "Subgroup operand type {argument_inner:?}");
                 return Err(SubgroupError::InvalidOperand(argument)
                     .with_span_handle(argument, context.expressions)
                     .into_other());
@@ -763,7 +766,8 @@ impl super::Validator {
                 match *index_ty {
                     crate::TypeInner::Scalar(crate::Scalar::U32) => {}
                     _ => {
-                        log::error!(
+                        shader_log!(
+                            error,
                             "Subgroup gather index type {index_ty:?}, expected unsigned int"
                         );
                         return Err(SubgroupError::InvalidOperand(argument)
@@ -789,7 +793,7 @@ impl super::Validator {
             crate::TypeInner::Scalar ( scalar, .. ) | crate::TypeInner::Vector { scalar, .. }
             if matches!(scalar.kind, crate::ScalarKind::Uint | crate::ScalarKind::Sint | crate::ScalarKind::Float)
         ) {
-            log::error!("Subgroup gather operand type {argument_inner:?}");
+            shader_log!(error, "Subgroup gather operand type {argument_inner:?}");
             return Err(SubgroupError::InvalidOperand(argument)
                 .with_span_handle(argument, context.expressions)
                 .into_other());
@@ -824,7 +828,8 @@ impl super::Validator {
                 },
             }
         ) {
-            log::error!(
+            shader_log!(
+                error,
                 "Subgroup ballot find-bit operand type {argument_inner:?}, expected vec4<u32>"
             );
             return Err(SubgroupError::InvalidOperand(argument)
@@ -1074,7 +1079,8 @@ impl super::Validator {
                     };
 
                     if !okay {
-                        log::error!(
+                        shader_log!(
+                            error,
                             "Returning {:?} where {:?} is expected",
                             value_ty,
                             context.return_type,
@@ -1673,7 +1679,8 @@ impl super::Validator {
                             *predicate_inner,
                             crate::TypeInner::Scalar(crate::Scalar::BOOL,)
                         ) {
-                            log::error!(
+                            shader_log!(
+                                error,
                                 "Subgroup ballot predicate type {predicate_inner:?} expected bool"
                             );
                             return Err(SubgroupError::InvalidOperand(predicate)
@@ -1758,7 +1765,7 @@ impl super::Validator {
                         match *context.resolve_type_inner(target, &self.valid_expression_set)? {
                             Ti::CooperativeMatrix { scalar, .. } => scalar,
                             ref other => {
-                                log::error!("Target operand type: {other:?}");
+                                shader_log!(error, "Target operand type: {other:?}");
                                 return Err(FunctionError::InvalidCooperativeStoreTarget(target)
                                     .with_span_handle(target, context.expressions));
                             }
@@ -1825,7 +1832,7 @@ impl super::Validator {
                     let hit_object_var = match *context.get_expression(hit_object) {
                         crate::Expression::LocalVariable(var) => &context.local_vars[var],
                         ref other => {
-                            log::error!("Unexpected hit object expression {other:?}");
+                            shader_log!(error, "Unexpected hit object expression {other:?}");
                             return Err(FunctionError::InvalidHitObjectExpression(hit_object)
                                 .with_span_static(span, "invalid hit object expression"));
                         }
@@ -1833,7 +1840,7 @@ impl super::Validator {
                     match context.types[hit_object_var.ty].inner {
                         Ti::HitObject => {}
                         ref other => {
-                            log::error!("Unexpected hit object type {other:?}");
+                            shader_log!(error, "Unexpected hit object type {other:?}");
                             return Err(FunctionError::InvalidHitObjectType(hit_object_var.ty)
                                 .with_span_static(span, "invalid hit object type"));
                         }
@@ -2007,7 +2014,7 @@ impl super::Validator {
         let query_var = match *context.get_expression(query) {
             crate::Expression::LocalVariable(var) => &context.local_vars[var],
             ref other => {
-                log::error!("Unexpected ray query expression {other:?}");
+                shader_log!(error, "Unexpected ray query expression {other:?}");
                 return Err(FunctionError::InvalidRayQueryExpression(query)
                     .with_span_static(span, "invalid query expression"));
             }
@@ -2015,7 +2022,7 @@ impl super::Validator {
         match context.types[query_var.ty].inner {
             crate::TypeInner::RayQuery { vertex_return } => Ok(vertex_return),
             ref other => {
-                log::error!("Unexpected ray query type {other:?}");
+                shader_log!(error, "Unexpected ray query type {other:?}");
                 Err(FunctionError::InvalidRayQueryType(query_var.ty)
                     .with_span_static(span, "invalid query type"))
             }
@@ -2160,7 +2167,7 @@ impl super::Validator {
         fun_info: &FunctionInfo,
         local_expr_kind: &crate::proc::ExpressionKindTracker,
     ) -> Result<(), LocalVariableError> {
-        log::debug!("var {var:?}");
+        shader_log!(debug, "var {var:?}");
         let type_info = self
             .types
             .get(var.ty.index())

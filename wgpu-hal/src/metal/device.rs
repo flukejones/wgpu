@@ -288,10 +288,12 @@ impl super::Device {
                 )
                 .map_err(|e| crate::PipelineError::Linkage(stage_bit, format!("MSL: {e:?}")))?;
 
-                log::debug!(
-                    "Naga generated shader for entry point '{ep}' and stage {naga_stage:?}\n{source}",
-                    ep = stage.entry_point,
-                );
+                if naga::logging_enabled() {
+                    log::debug!(
+                        "Naga generated shader for entry point '{ep}' and stage {naga_stage:?}\n{source}",
+                        ep = stage.entry_point,
+                    );
+                }
 
                 let library = compile_msl_library(
                     &self.shared.device,
@@ -300,6 +302,12 @@ impl super::Device {
                     &source,
                 )
                 .map_err(|err| {
+                    if !naga::logging_enabled() {
+                        return crate::PipelineError::Linkage(
+                            stage_bit,
+                            "Metal compilation failed".into(),
+                        );
+                    }
                     log::debug!("Naga generated shader:\n{source}");
                     crate::PipelineError::Linkage(stage_bit, format!("Metal: {err}"))
                 })?;
@@ -323,7 +331,9 @@ impl super::Device {
                 let function = library
                     .newFunctionWithName(&NSString::from_str(translated_ep_name))
                     .ok_or_else(|| {
-                        log::error!("Function '{translated_ep_name}' does not exist");
+                        if naga::logging_enabled() {
+                            log::error!("Function '{translated_ep_name}' does not exist");
+                        }
                         crate::PipelineError::EntryPoint(naga_stage)
                     })?;
 
@@ -1981,6 +1991,9 @@ impl crate::Device for super::Device {
                 descriptor.setSupportIndirectCommandBuffers(true);
                 create(&descriptor)
                     .inspect_err(|error| {
+                        if !naga::logging_enabled() {
+                            return;
+                        }
                         log::debug!(
                             "Metal rejected the ICB-capable variant of render pipeline {:?}, \
                              so its multi-draws will use the per-draw loop. Fragment shaders \

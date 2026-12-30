@@ -191,7 +191,7 @@ impl<I: Iterator<Item = u32>> super::Frontend<I> {
         // Scan the blocks and add them as nodes
         loop {
             let fun_inst = self.next_inst()?;
-            log::debug!("{:?}", fun_inst.op);
+            shader_log!(debug, "{:?}", fun_inst.op);
             match fun_inst.op {
                 spirv::Op::Line => {
                     fun_inst.expect(4)?;
@@ -240,10 +240,10 @@ impl<I: Iterator<Item = u32>> super::Frontend<I> {
                     let dest = prefix.join(dump_suffix);
                     let dump = format!("{block_ctx:#?}");
                     if let Err(e) = std::fs::write(&dest, dump) {
-                        log::error!("Unable to dump the block context into {dest:?}: {e}");
+                        shader_log!(error, "Unable to dump the block context into {dest:?}: {e}");
                     }
                 } else {
-                    log::error!("Unable to dump the block context into {prefix:?}/{dump_suffix}: file system integration was not enabled with the `fs` feature");
+                    shader_log!(error, "Unable to dump the block context into {prefix:?}/{dump_suffix}: file system integration was not enabled with the `fs` feature");
                 }
             }
         }

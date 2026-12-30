@@ -72,13 +72,13 @@ impl Padding {
     fn trace(&self, msg: impl core::fmt::Display, t: impl core::fmt::Debug) {
         format!("{msg} {t:#?}")
             .split('\n')
-            .for_each(|ln| log::trace!("{self}{ln}"));
+            .for_each(|ln| shader_log!(trace, "{self}{ln}"));
     }
 
     fn debug(&self, msg: impl core::fmt::Display, t: impl core::fmt::Debug) {
         format!("{msg} {t:#?}")
             .split('\n')
-            .for_each(|ln| log::debug!("{self}{ln}"));
+            .for_each(|ln| shader_log!(debug, "{self}{ln}"));
     }
 
     fn inc_padding(&self) -> Padding {
@@ -173,7 +173,10 @@ impl UpgradeState<'_> {
 
         let inner = match self.module.types[ty].inner {
             TypeInner::Scalar(scalar) => {
-                log::trace!("{padding}hit the scalar leaf, replacing with an atomic");
+                shader_log!(
+                    trace,
+                    "{padding}hit the scalar leaf, replacing with an atomic"
+                );
                 TypeInner::Atomic(scalar)
             }
             TypeInner::Pointer { base, space } => TypeInner::Pointer {

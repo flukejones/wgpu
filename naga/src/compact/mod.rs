@@ -119,12 +119,12 @@ pub fn compact(module: &mut crate::Module, keep_unused: KeepUnused) {
     let mut module_tracer = ModuleTracer::new(module);
 
     // Observe what each entry point actually uses.
-    log::trace!("tracing entry points");
+    shader_log!(trace, "tracing entry points");
     let entry_point_maps = module
         .entry_points
         .iter()
         .map(|e| {
-            log::trace!("tracing entry point {:?}", e.function.name);
+            shader_log!(trace, "tracing entry point {:?}", e.function.name);
 
             if let Some(sizes) = e.workgroup_size_overrides {
                 for size in sizes.iter().filter_map(|x| *x) {
@@ -197,7 +197,7 @@ pub fn compact(module: &mut crate::Module, keep_unused: KeepUnused) {
     //
     // When `KeepUnused` is active, we simply mark all functions as pending,
     // and then trace all of them.
-    log::trace!("tracing functions");
+    shader_log!(trace, "tracing functions");
     let mut function_maps = HandleMap::with_capacity(module.functions.len());
     if keep_unused.into() {
         module_tracer.functions_used.add_all();
@@ -205,22 +205,26 @@ pub fn compact(module: &mut crate::Module, keep_unused: KeepUnused) {
     }
     while let Some(handle) = module_tracer.functions_pending.pop() {
         let function = &module.functions[handle];
-        log::trace!("tracing function {function:?}");
+        shader_log!(trace, "tracing function {function:?}");
         let mut function_tracer = module_tracer.as_function(function);
         function_tracer.trace();
         function_maps.insert(handle, FunctionMap::from(function_tracer));
     }
 
     // We treat all special types as used by definition.
-    log::trace!("tracing special types");
+    shader_log!(trace, "tracing special types");
     module_tracer.trace_special_types(&module.special_types);
 
-    log::trace!("tracing global variables");
+    shader_log!(trace, "tracing global variables");
     if keep_unused.into() {
         module_tracer.global_variables_used.add_all();
     }
     for global in module_tracer.global_variables_used.iter() {
-        log::trace!("tracing global {:?}", module.global_variables[global].name);
+        shader_log!(
+            trace,
+            "tracing global {:?}",
+            module.global_variables[global].name
+        );
         module_tracer
             .types_used
             .insert(module.global_variables[global].ty);
@@ -231,13 +235,17 @@ pub fn compact(module: &mut crate::Module, keep_unused: KeepUnused) {
 
     // We treat all named constants as used by definition, unless they have an
     // abstract type as we do not want those reaching the validator.
-    log::trace!("tracing named constants");
+    shader_log!(trace, "tracing named constants");
     for (handle, constant) in module.constants.iter() {
         if constant.name.is_none() || module.types[constant.ty].inner.is_abstract(&module.types) {
             continue;
         }
 
-        log::trace!("tracing constant {:?}", constant.name.as_ref().unwrap());
+        shader_log!(
+            trace,
+            "tracing constant {:?}",
+            constant.name.as_ref().unwrap()
+        );
         module_tracer.constants_used.insert(handle);
         module_tracer.types_used.insert(constant.ty);
         module_tracer.global_expressions_used.insert(constant.init);
@@ -275,7 +283,7 @@ pub fn compact(module: &mut crate::Module, keep_unused: KeepUnused) {
     // `FastIndexSet`s don't have an underlying Vec<T> that we can
     // steal, compact in place, and then rebuild the `FastIndexSet`
     // from. So we have to rebuild the type arena from scratch.
-    log::trace!("compacting types");
+    shader_log!(trace, "compacting types");
     let mut new_types = arena::UniqueArena::new();
     for (old_handle, mut ty, span) in module.types.drain_all() {
         if let Some(expected_new_handle) = module_map.types.try_adjust(old_handle) {
@@ -285,11 +293,11 @@ pub fn compact(module: &mut crate::Module, keep_unused: KeepUnused) {
         }
     }
     module.types = new_types;
-    log::trace!("adjusting special types");
+    shader_log!(trace, "adjusting special types");
     module_map.adjust_special_types(&mut module.special_types);
 
     // Drop unused constant expressions, reusing existing storage.
-    log::trace!("adjusting constant expressions");
+    shader_log!(trace, "adjusting constant expressions");
     module.global_expressions.retain_mut(|handle, expr| {
         if module_map.global_expressions.used(handle) {
             module_map.adjust_expression(expr, &module_map.global_expressions);
@@ -300,7 +308,7 @@ pub fn compact(module: &mut crate::Module, keep_unused: KeepUnused) {
     });
 
     // Drop unused constants in place, reusing existing storage.
-    log::trace!("adjusting constants");
+    shader_log!(trace, "adjusting constants");
     module.constants.retain_mut(|handle, constant| {
         if module_map.constants.used(handle) {
             module_map.types.adjust(&mut constant.ty);
@@ -312,7 +320,7 @@ pub fn compact(module: &mut crate::Module, keep_unused: KeepUnused) {
     });
 
     // Drop unused overrides in place, reusing existing storage.
-    log::trace!("adjusting overrides");
+    shader_log!(trace, "adjusting overrides");
     module.overrides.retain_mut(|handle, r#override| {
         if module_map.overrides.used(handle) {
             module_map.types.adjust(&mut r#override.ty);
@@ -326,7 +334,7 @@ pub fn compact(module: &mut crate::Module, keep_unused: KeepUnused) {
     });
 
     // Adjust workgroup_size_overrides
-    log::trace!("adjusting workgroup_size_overrides");
+    shader_log!(trace, "adjusting workgroup_size_overrides");
     for e in module.entry_points.iter_mut() {
         if let Some(sizes) = e.workgroup_size_overrides.as_mut() {
             for size in sizes.iter_mut() {
@@ -339,17 +347,17 @@ pub fn compact(module: &mut crate::Module, keep_unused: KeepUnused) {
 
     // Drop unused global variables, reusing existing storage.
     // Adjust used global variables' types and initializers.
-    log::trace!("adjusting global variables");
+    shader_log!(trace, "adjusting global variables");
     module.global_variables.retain_mut(|handle, global| {
         if module_map.globals.used(handle) {
-            log::trace!("retaining global variable {:?}", global.name);
+            shader_log!(trace, "retaining global variable {:?}", global.name);
             module_map.types.adjust(&mut global.ty);
             if let Some(ref mut init) = global.init {
                 module_map.global_expressions.adjust(init);
             }
             true
         } else {
-            log::trace!("dropping global variable {:?}", global.name);
+            shader_log!(trace, "dropping global variable {:?}", global.name);
             false
         }
     });
@@ -366,18 +374,22 @@ pub fn compact(module: &mut crate::Module, keep_unused: KeepUnused) {
     // Drop unused functions. Compact and adjust used functions.
     module.functions.retain_mut(|handle, function| {
         if let Some(map) = function_maps.get(handle) {
-            log::trace!("retaining and compacting function {:?}", function.name);
+            shader_log!(
+                trace,
+                "retaining and compacting function {:?}",
+                function.name
+            );
             map.compact(function, &module_map, &mut reused_named_expressions);
             true
         } else {
-            log::trace!("dropping function {:?}", function.name);
+            shader_log!(trace, "dropping function {:?}", function.name);
             false
         }
     });
 
     // Compact each entry point.
     for (entry, map) in module.entry_points.iter_mut().zip(entry_point_maps.iter()) {
-        log::trace!("compacting entry point {:?}", entry.function.name);
+        shader_log!(trace, "compacting entry point {:?}", entry.function.name);
         map.compact(
             &mut entry.function,
             &module_map,
@@ -645,7 +657,7 @@ impl ModuleMap {
             constants: ref mut doc_constants,
             global_variables: ref mut doc_globals,
         } = *doc_comments;
-        log::trace!("adjusting doc comments for types");
+        shader_log!(trace, "adjusting doc comments for types");
         for (mut ty, doc_comment) in core::mem::take(doc_types) {
             if !self.types.used(ty) {
                 continue;
@@ -653,7 +665,7 @@ impl ModuleMap {
             self.types.adjust(&mut ty);
             doc_types.insert(ty, doc_comment);
         }
-        log::trace!("adjusting doc comments for struct members");
+        shader_log!(trace, "adjusting doc comments for struct members");
         for ((mut ty, index), doc_comment) in core::mem::take(doc_struct_members) {
             if !self.types.used(ty) {
                 continue;
@@ -661,7 +673,7 @@ impl ModuleMap {
             self.types.adjust(&mut ty);
             doc_struct_members.insert((ty, index), doc_comment);
         }
-        log::trace!("adjusting doc comments for functions");
+        shader_log!(trace, "adjusting doc comments for functions");
         for (mut handle, doc_comment) in core::mem::take(doc_functions) {
             if !self.functions.used(handle) {
                 continue;
@@ -669,7 +681,7 @@ impl ModuleMap {
             self.functions.adjust(&mut handle);
             doc_functions.insert(handle, doc_comment);
         }
-        log::trace!("adjusting doc comments for constants");
+        shader_log!(trace, "adjusting doc comments for constants");
         for (mut constant, doc_comment) in core::mem::take(doc_constants) {
             if !self.constants.used(constant) {
                 continue;
@@ -677,7 +689,7 @@ impl ModuleMap {
             self.constants.adjust(&mut constant);
             doc_constants.insert(constant, doc_comment);
         }
-        log::trace!("adjusting doc comments for globals");
+        shader_log!(trace, "adjusting doc comments for globals");
         for (mut handle, doc_comment) in core::mem::take(doc_globals) {
             if !self.globals.used(handle) {
                 continue;

@@ -2230,8 +2230,11 @@ impl Parser {
         }
 
         if !self.rules.is_empty() {
-            log::error!("Reached the end of global decl, but rule stack is not empty");
-            log::error!("Rules: {:?}", self.rules);
+            shader_log!(
+                error,
+                "Reached the end of global decl, but rule stack is not empty"
+            );
+            shader_log!(error, "Rules: {:?}", self.rules);
             return Err(Box::new(Error::Internal("rule stack is not empty")));
         };
 

@@ -351,7 +351,8 @@ impl<'source> super::ExpressionContext<'source, '_, '_> {
     {
         let types = &self.module.types;
         let components_iter = components.into_iter();
-        log::debug!(
+        shader_log!(
+            debug,
             "wgsl automatic_conversion_consensus: {}",
             components_iter
                 .clone()
@@ -373,7 +374,7 @@ impl<'source> super::ExpressionContext<'source, '_, '_> {
                 .and_then(|scalar| best.automatic_conversion_combine(scalar))
                 .ok_or(i)
         })?;
-        log::debug!("    consensus: {}", best.to_wgsl_for_diagnostics());
+        shader_log!(debug, "    consensus: {}", best.to_wgsl_for_diagnostics());
         Ok(best)
     }
 }

@@ -210,7 +210,7 @@ pub(super) fn patch_comparison_type(
         return false;
     }
 
-    log::debug!("Flipping comparison for {var:?}");
+    shader_log!(debug, "Flipping comparison for {var:?}");
     let original_ty = &arena[var.ty];
     let original_ty_span = arena.get_span(var.ty);
     let ty_inner = match original_ty.inner {
@@ -287,7 +287,7 @@ impl<I: Iterator<Item = u32>> super::Frontend<I> {
 
         if image_ops != 0 {
             let other = spirv::ImageOperands::from_bits_truncate(image_ops);
-            log::warn!("Unknown image write ops {other:?}");
+            shader_log!(warn, "Unknown image write ops {other:?}");
             for _ in 1..words_left {
                 self.next()?;
             }
@@ -411,7 +411,7 @@ impl<I: Iterator<Item = u32>> super::Frontend<I> {
                     words_left -= 1;
                 }
                 other => {
-                    log::warn!("Unknown image load op {other:?}");
+                    shader_log!(warn, "Unknown image load op {other:?}");
                     for _ in 0..words_left {
                         self.next()?;
                     }
@@ -554,10 +554,11 @@ impl<I: Iterator<Item = u32>> super::Frontend<I> {
                     };
 
                     level = if options.compare {
-                        log::debug!("Assuming {lod_handle:?} is zero");
+                        shader_log!(debug, "Assuming {lod_handle:?} is zero");
                         crate::SampleLevel::Zero
                     } else if is_depth_image {
-                        log::debug!(
+                        shader_log!(
+                            debug,
                             "Assuming level {lod_handle:?} converts losslessly to an integer"
                         );
                         let expr = crate::Expression::As {
@@ -593,7 +594,7 @@ impl<I: Iterator<Item = u32>> super::Frontend<I> {
                         body_idx,
                     );
                     level = if options.compare {
-                        log::debug!(
+                        shader_log!(debug,
                             "Assuming gradients {grad_x_handle:?} and {grad_y_handle:?} are not greater than 1"
                         );
                         crate::SampleLevel::Zero
@@ -620,7 +621,7 @@ impl<I: Iterator<Item = u32>> super::Frontend<I> {
                     words_left -= 1;
                 }
                 other => {
-                    log::warn!("Unknown image sample operand {other:?}");
+                    shader_log!(warn, "Unknown image sample operand {other:?}");
                     for _ in 0..words_left {
                         self.next()?;
                     }
@@ -651,7 +652,7 @@ impl<I: Iterator<Item = u32>> super::Frontend<I> {
                             crate::Expression::Literal(crate::Literal::U32(value)) => value,
                             crate::Expression::Literal(crate::Literal::I32(value)) => value as u32,
                             _ => {
-                                log::error!(
+                                shader_log!(error,
                                     "Image gather component constant must be a 32-bit integer literal"
                                 );
                                 return Err(Error::InvalidOperand);
@@ -659,7 +660,7 @@ impl<I: Iterator<Item = u32>> super::Frontend<I> {
                         }
                     }
                     _ => {
-                        log::error!("Image gather component must be a constant");
+                        shader_log!(error, "Image gather component must be a constant");
                         return Err(Error::InvalidOperand);
                     }
                 };
@@ -674,7 +675,7 @@ impl<I: Iterator<Item = u32>> super::Frontend<I> {
                     2 => Some(crate::SwizzleComponent::Z),
                     3 => Some(crate::SwizzleComponent::W),
                     other => {
-                        log::error!("Invalid gather component operand: {other}");
+                        shader_log!(error, "Invalid gather component operand: {other}");
                         return Err(Error::InvalidOperand);
                     }
                 }

@@ -333,7 +333,8 @@ impl Display for TypeContext<'_> {
                         } else if self.access.contains(crate::StorageAccess::LOAD) {
                             "read"
                         } else {
-                            log::warn!(
+                            shader_log!(
+                                warn,
                                 "Storage access for {:?} (name '{}'): {:?}",
                                 self.handle,
                                 ty.name.as_deref().unwrap_or_default(),
@@ -1404,7 +1405,7 @@ impl<W: Write> Writer<W> {
                 //TODO: do we support Zero on `Sampled` image classes?
             }
             _ if !has_levels => {
-                log::warn!("1D image can't be sampled with level {level:?}");
+                shader_log!(warn, "1D image can't be sampled with level {level:?}");
             }
             crate::SampleLevel::Exact(h) => {
                 write!(self.out, ", {NAMESPACE}::level(")?;
@@ -4015,7 +4016,7 @@ impl<W: Write> Writer<W> {
                 )?;
             }
             TypeResolution::Value(ref other) => {
-                log::warn!("Type {other:?} isn't a known local");
+                shader_log!(warn, "Type {other:?} isn't a known local");
                 return Err(Error::FeatureNotImplemented("weird local type".to_string()));
             }
         }
@@ -4208,7 +4209,7 @@ impl<W: Write> Writer<W> {
         context: &StatementContext,
     ) -> BackendResult {
         for statement in statements {
-            log::trace!("statement[{}] {:?}", level.0, statement);
+            shader_log!(trace, "statement[{}] {:?}", level.0, statement);
             match *statement {
                 crate::Statement::Emit(ref range) => {
                     for handle in range.clone() {
@@ -7275,7 +7276,8 @@ template <typename A>
 
         let mut pass_through_globals = Vec::new();
         for (fun_handle, fun) in module.functions.iter() {
-            log::trace!(
+            shader_log!(
+                trace,
                 "function {:?}, handle {:?}",
                 fun.name.as_deref().unwrap_or("(anonymous)"),
                 fun_handle
@@ -7425,7 +7427,8 @@ template <typename A>
             let mut v_existing_id = None;
             let mut i_existing_id = None;
 
-            log::trace!(
+            shader_log!(
+                trace,
                 "entry point {:?}, index {:?}",
                 fun.name.as_deref().unwrap_or("(anonymous)"),
                 ep_index

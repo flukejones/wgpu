@@ -550,7 +550,7 @@ impl<'a> Context<'a> {
     ) -> Result<(Option<Handle<Expression>>, Span)> {
         let HirExpr { ref kind, meta } = stmt.hir_exprs[expr];
 
-        log::debug!("Lowering {expr:?} (kind {kind:?}, pos {pos:?})");
+        shader_log!(debug, "Lowering {expr:?} (kind {kind:?}, pos {pos:?})");
 
         let handle = match *kind {
             HirExprKind::Access { base, index } => {
@@ -1388,7 +1388,10 @@ impl<'a> Context<'a> {
             }
         };
 
-        log::trace!("Lowered {expr:?}\n\tKind = {kind:?}\n\tPos = {pos:?}\n\tResult = {handle:?}");
+        shader_log!(
+            trace,
+            "Lowered {expr:?}\n\tKind = {kind:?}\n\tPos = {pos:?}\n\tResult = {handle:?}"
+        );
 
         Ok((Some(handle), meta))
     }

@@ -4355,7 +4355,8 @@ impl<'source, 'temp> Lowerer<'source, 'temp> {
             }));
         }
 
-        log::debug!(
+        shader_log!(
+            debug,
             "Initial overloads: {:#?}",
             remaining_overloads.for_debug(&ctx.module.types)
         );
@@ -4363,7 +4364,8 @@ impl<'source, 'temp> Lowerer<'source, 'temp> {
         for (arg_index, &arg) in arguments.iter().enumerate() {
             let arg_type_resolution = &ctx.typifier()[arg];
             let arg_inner = arg_type_resolution.inner_with(&ctx.module.types);
-            log::debug!(
+            shader_log!(
+                debug,
                 "Supplying argument {arg_index} of type {:?}",
                 arg_type_resolution.for_debug(&ctx.module.types)
             );
@@ -4377,7 +4379,8 @@ impl<'source, 'temp> Lowerer<'source, 'temp> {
             // abstract and concrete arguments, so we don't need to worry
             // about that here.
 
-            log::debug!(
+            shader_log!(
+                debug,
                 "Remaining overloads: {:#?}",
                 next_remaining_overloads.for_debug(&ctx.module.types)
             );
@@ -4528,12 +4531,12 @@ impl<'source, 'temp> Lowerer<'source, 'temp> {
             ir::TypeInner::Pointer { base, .. } => match ctx.module.types[base].inner {
                 ir::TypeInner::Atomic(scalar) => Ok((pointer, scalar)),
                 ref other => {
-                    log::error!("Pointer type to {other:?} passed to atomic op");
+                    shader_log!(error, "Pointer type to {other:?} passed to atomic op");
                     Err(Box::new(Error::InvalidAtomicPointer(span)))
                 }
             },
             ref other => {
-                log::error!("Type {other:?} passed to atomic op");
+                shader_log!(error, "Type {other:?} passed to atomic op");
                 Err(Box::new(Error::InvalidAtomicPointer(span)))
             }
         }
@@ -5404,12 +5407,12 @@ impl<'source, 'temp> Lowerer<'source, 'temp> {
             ir::TypeInner::Pointer { base, .. } => match ctx.module.types[base].inner {
                 ir::TypeInner::HitObject => Ok(pointer),
                 ref other => {
-                    log::error!("Pointer type to {other:?} passed to hit object op");
+                    shader_log!(error, "Pointer type to {other:?} passed to hit object op");
                     Err(Box::new(Error::InvalidHitObjectPointer(span)))
                 }
             },
             ref other => {
-                log::error!("Type {other:?} passed to hit object op");
+                shader_log!(error, "Type {other:?} passed to hit object op");
                 Err(Box::new(Error::InvalidHitObjectPointer(span)))
             }
         }
@@ -5427,12 +5430,12 @@ impl<'source, 'temp> Lowerer<'source, 'temp> {
             ir::TypeInner::Pointer { base, .. } => match ctx.module.types[base].inner {
                 ir::TypeInner::RayQuery { .. } => Ok(pointer),
                 ref other => {
-                    log::error!("Pointer type to {other:?} passed to ray query op");
+                    shader_log!(error, "Pointer type to {other:?} passed to ray query op");
                     Err(Box::new(Error::InvalidRayQueryPointer(span)))
                 }
             },
             ref other => {
-                log::error!("Type {other:?} passed to ray query op");
+                shader_log!(error, "Type {other:?} passed to ray query op");
                 Err(Box::new(Error::InvalidRayQueryPointer(span)))
             }
         }

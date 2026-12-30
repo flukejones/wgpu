@@ -600,7 +600,11 @@ impl Writer {
         info: &FunctionInfo,
         ir_module: &crate::Module,
     ) -> Result<(), Error> {
-        log::trace!("Generating wrapped functions for {:?}", ir_function.name);
+        shader_log!(
+            trace,
+            "Generating wrapped functions for {:?}",
+            ir_function.name
+        );
 
         for (expr_handle, expr) in ir_function.expressions.iter() {
             match *expr {
@@ -1320,7 +1324,7 @@ impl Writer {
     ) -> Result<Word, Error> {
         self.write_wrapped_functions(ir_function, info, ir_module)?;
 
-        log::trace!("Generating code for {:?}", ir_function.name);
+        shader_log!(trace, "Generating code for {:?}", ir_function.name);
         let mut function = Function::default();
 
         let prelude_id = self.id_gen.next();
@@ -3989,7 +3993,7 @@ impl Writer {
                 // because the entry point and its callees didn't use them,
                 // then we must skip it.
                 if !ep_info.dominates_global_use(info) {
-                    log::debug!("Skip function {:?}", ir_function.name);
+                    shader_log!(debug, "Skip function {:?}", ir_function.name);
                     continue;
                 }
 

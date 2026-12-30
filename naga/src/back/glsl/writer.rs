@@ -64,7 +64,7 @@ impl<'a, W: Write> Writer<'a, W> {
     ) -> Result<Self, Error> {
         // Check if the requested version is supported
         if !options.version.is_supported() {
-            log::error!("Version {}", options.version);
+            shader_log!(error, "Version {}", options.version);
             return Err(Error::VersionNotSupported);
         }
 
@@ -194,7 +194,8 @@ impl<'a, W: Write> Writer<'a, W> {
                     }
                 }
             } else {
-                log::warn!(
+                shader_log!(
+                    warn,
                     "Early depth testing is not supported for this version of GLSL: {}",
                     self.options.version
                 );
@@ -670,7 +671,7 @@ impl<'a, W: Write> Writer<'a, W> {
                         return Ok(());
                     }
                     None => {
-                        log::debug!("unassigned binding for {:?}", global.name);
+                        shader_log!(debug, "unassigned binding for {:?}", global.name);
                     }
                 }
             }
@@ -4574,7 +4575,7 @@ impl<'a, W: Write> Writer<'a, W> {
                 }
                 hash_map::Entry::Occupied(e) => {
                     if e.get().sampler != Some(sampling.sampler) {
-                        log::error!("Conflicting samplers for {}", e.key());
+                        shader_log!(error, "Conflicting samplers for {}", e.key());
                         return Err(Error::ImageMultipleSamplers);
                     }
                 }
