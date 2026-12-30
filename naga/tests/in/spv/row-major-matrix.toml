@@ -1,0 +1,4 @@
+targets = "IR | SPIRV | METAL | GLSL | HLSL | WGSL"
+
+[msl]
+fake_missing_bindings = true

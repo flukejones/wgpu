@@ -20,9 +20,11 @@ such that we can handle any `Return` statements without problems.
 ## Row-major matrices
 
 We don't handle them natively, since the IR only expects column majority.
-Instead, we detect when such matrix is accessed in the `OpAccessChain`,
-and we generate a parallel expression that loads the value, but transposed.
-This value then gets used instead of `OpLoad` result later on.
+Instead, a row-major struct member gets the transposed matrix type, which has
+the same layout in memory. All other values have the type SPIR-V declares, so
+we transpose whenever a matrix moves into or out of such a member.
+`OpAccessChain` records which pointers refer to one, for use when loading and
+storing.
 
 [spv]: https://www.khronos.org/registry/SPIR-V/
 */
@@ -33,6 +35,7 @@ mod function;
 mod image;
 mod next_block;
 mod null;
+mod row_major;
 
 pub use error::Error;
 
@@ -50,6 +53,7 @@ use crate::{
 };
 use convert::*;
 use function::*;
+use row_major::{transpose_value, transposed_type, RowMajorPointer};
 
 pub const SUPPORTED_CAPABILITIES: &[spirv::Capability] = &[
     spirv::Capability::Shader,
@@ -393,14 +397,6 @@ struct LookupMember {
     row_major: bool,
 }
 
-#[derive(Clone, Debug)]
-enum LookupLoadOverride {
-    /// For arrays of matrices, we track them but not loading yet.
-    Pending,
-    /// For matrices, vectors, and scalars, we pre-load the data.
-    Loaded(Handle<crate::Expression>),
-}
-
 #[derive(PartialEq)]
 enum ExtendedClass {
     Global(crate::AddressSpace),
@@ -639,8 +635,7 @@ pub struct Frontend<I> {
     lookup_constant: FastHashMap<spirv::Word, LookupConstant>,
     lookup_variable: FastHashMap<spirv::Word, LookupVariable>,
     lookup_expression: FastHashMap<spirv::Word, LookupExpression>,
-    // Load overrides are used to work around row-major matrices
-    lookup_load_override: FastHashMap<spirv::Word, LookupLoadOverride>,
+    lookup_row_major_pointer: FastHashMap<spirv::Word, RowMajorPointer>,
     lookup_sampled_image: FastHashMap<spirv::Word, image::LookupSampledImage>,
     lookup_function_type: FastHashMap<spirv::Word, LookupFunctionType>,
     lookup_function: FastHashMap<spirv::Word, LookupFunction>,
@@ -703,7 +698,7 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
             lookup_constant: FastHashMap::default(),
             lookup_variable: FastHashMap::default(),
             lookup_expression: FastHashMap::default(),
-            lookup_load_override: FastHashMap::default(),
+            lookup_row_major_pointer: FastHashMap::default(),
             lookup_sampled_image: FastHashMap::default(),
             lookup_function_type: FastHashMap::default(),
             lookup_function: FastHashMap::default(),
@@ -1351,12 +1346,19 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
         let root_span = expressions.get_span(root_expr);
         let root_lookup = self.lookup_type.lookup(root_type_id)?;
 
+        let mut row_major_member = None;
         let (count, child_type_id) = match type_arena[root_lookup.handle].inner {
             crate::TypeInner::Struct { ref members, .. } => {
                 let child_member = self
                     .lookup_member
                     .get(&(root_lookup.handle, selection))
                     .ok_or(Error::InvalidAccessType(root_type_id))?;
+                if child_member.row_major {
+                    let member = members
+                        .get(selection as usize)
+                        .ok_or(Error::InvalidAccessType(root_type_id))?;
+                    row_major_member = Some(member.ty);
+                }
                 (members.len(), child_member.type_id)
             }
             crate::TypeInner::Array { size, .. } => {
@@ -1387,6 +1389,9 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
             _ => return Err(Error::InvalidAccessType(root_type_id)),
         };
 
+        if selection as usize >= count {
+            return Err(Error::InvalidAccessIndex(selection));
+        }
         let mut components = Vec::with_capacity(count);
         for index in 0..count as u32 {
             let expr = expressions.append(
@@ -1398,8 +1403,13 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
             );
             components.push(expr);
         }
-        components[selection as usize] = self.insert_composite(
-            components[selection as usize],
+        let mut child = components[selection as usize];
+        if row_major_member.is_some() {
+            let child_ty = self.lookup_type.lookup(child_type_id)?.handle;
+            child = transpose_value(child, child_ty, type_arena, expressions, span)?;
+        }
+        child = self.insert_composite(
+            child,
             child_type_id,
             object_expr,
             &selections[1..],
@@ -1407,6 +1417,10 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
             expressions,
             span,
         )?;
+        if let Some(member_ty) = row_major_member {
+            child = transpose_value(child, member_ty, type_arena, expressions, span)?;
+        }
+        components[selection as usize] = child;
 
         Ok(expressions.append(
             crate::Expression::Compose {
@@ -2536,7 +2550,7 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
         let mut alignment = Alignment::ONE;
         for i in 0..u32::from(inst.wc) - 2 {
             let type_id = self.next()?;
-            let ty = self.lookup_type.lookup(type_id)?.handle;
+            let mut ty = self.lookup_type.lookup(type_id)?.handle;
             let decor = self
                 .future_member_decor
                 .remove(&(id, i))
@@ -2544,10 +2558,39 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
 
             storage_access |= decor.flags.to_storage_access();
 
-            member_lookups.push(LookupMember {
-                type_id,
-                row_major: decor.matrix_major == Some(Majority::Row),
-            });
+            let mut element_ty = ty;
+            while let crate::TypeInner::Array { base, .. } = module.types[element_ty].inner {
+                element_ty = base;
+            }
+            let mut row_major = false;
+            if let crate::TypeInner::Matrix {
+                columns,
+                rows,
+                scalar,
+            } = module.types[element_ty].inner
+            {
+                row_major = decor.matrix_major == Some(Majority::Row);
+                if let Some(stride) = decor.matrix_stride {
+                    let vector_size = if row_major { columns } else { rows };
+                    let expected_stride = Alignment::from(vector_size) * scalar.width as u32;
+                    if stride.get() != expected_stride {
+                        return Err(Error::UnsupportedMatrixStride {
+                            stride: stride.get(),
+                            columns: columns as u8,
+                            rows: rows as u8,
+                            width: scalar.width,
+                        });
+                    }
+                }
+            }
+            if row_major {
+                ty = transposed_type(ty, &mut module.types);
+                self.layouter
+                    .update(module.to_ctx())
+                    .map_err(|_| Error::UnsupportedType(ty))?;
+            }
+
+            member_lookups.push(LookupMember { type_id, row_major });
 
             let member_alignment = self.layouter[ty].alignment;
             span = member_alignment.round_up(span);
@@ -2560,26 +2603,6 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
             let offset = span;
 
             span += self.layouter[ty].size;
-
-            let inner = &module.types[ty].inner;
-            if let crate::TypeInner::Matrix {
-                columns,
-                rows,
-                scalar,
-            } = *inner
-            {
-                if let Some(stride) = decor.matrix_stride {
-                    let expected_stride = Alignment::from(rows) * scalar.width as u32;
-                    if stride.get() != expected_stride {
-                        return Err(Error::UnsupportedMatrixStride {
-                            stride: stride.get(),
-                            columns: columns as u8,
-                            rows: rows as u8,
-                            width: scalar.width,
-                        });
-                    }
-                }
-            }
 
             members.push(crate::StructMember {
                 name: decor.name,
@@ -2848,7 +2871,11 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
         let ty = type_lookup.handle;
 
         let mut components = Vec::with_capacity(inst.wc as usize - 3);
-        for _ in 0..components.capacity() {
+        for index in 0..u32::from(inst.wc) - 3 {
+            let member = self.lookup_member.get(&(ty, index));
+            if member.is_some_and(|member| member.row_major) {
+                return Err(Error::UnsupportedRowMajorConstant(id));
+            }
             let start = self.data_offset;
             let component_id = self.next()?;
             let span = self.span_from_with_op(start);

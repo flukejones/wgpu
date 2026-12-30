@@ -80,7 +80,7 @@ impl<I: Iterator<Item = u32>> super::Frontend<I> {
     pub(super) fn parse_function(&mut self, module: &mut crate::Module) -> Result<(), Error> {
         let start = self.data_offset;
         self.lookup_expression.clear();
-        self.lookup_load_override.clear();
+        self.lookup_row_major_pointer.clear();
         self.lookup_sampled_image.clear();
 
         let result_type_id = self.next()?;

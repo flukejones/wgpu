@@ -6,9 +6,9 @@ use alloc::{format, vec, vec::Vec};
 
 use crate::front::spv::{
     convert::{map_binary_operator, map_relational_fun},
-    image, resolve_constant, BlockContext, Body, BodyFragment, Constant, Error, Frontend,
-    LookupExpression, LookupHelper as _, LookupLoadOverride, MergeBlockInformation, PhiExpression,
-    SignAnchor,
+    image, resolve_constant, transpose_value, BlockContext, Body, BodyFragment, Constant, Error,
+    Frontend, LookupExpression, LookupHelper as _, MergeBlockInformation, PhiExpression,
+    RowMajorPointer, SignAnchor,
 };
 use crate::proc::{Conclusion, OverloadSet as _};
 use crate::Handle;
@@ -229,7 +229,7 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                     struct AccessExpression {
                         base_handle: Handle<crate::Expression>,
                         type_id: spirv::Word,
-                        load_override: Option<LookupLoadOverride>,
+                        row_major: Option<RowMajorPointer>,
                     }
 
                     inst.expect_at_least(4)?;
@@ -266,7 +266,7 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                         AccessExpression {
                             base_handle: get_expr_handle!(base_id, lexp),
                             type_id,
-                            load_override: self.lookup_load_override.get(&base_id).cloned(),
+                            row_major: self.lookup_row_major_pointer.get(&base_id).copied(),
                         }
                     };
 
@@ -319,56 +319,23 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                                 AccessExpression {
                                     base_handle,
                                     type_id: lookup_member.type_id,
-                                    load_override: if lookup_member.row_major {
-                                        debug_assert!(acex.load_override.is_none());
-                                        let sub_type_lookup =
-                                            self.lookup_type.lookup(lookup_member.type_id)?;
-                                        Some(match ctx.module.types[sub_type_lookup.handle].inner {
-                                            // load it transposed, to match column major expectations
-                                            crate::TypeInner::Matrix { .. } => {
-                                                let loaded = ctx.expressions.append(
-                                                    crate::Expression::Load {
-                                                        pointer: base_handle,
-                                                    },
-                                                    span,
-                                                );
-                                                let transposed = ctx.expressions.append(
-                                                    crate::Expression::Math {
-                                                        fun: crate::MathFunction::Transpose,
-                                                        arg: loaded,
-                                                        arg1: None,
-                                                        arg2: None,
-                                                        arg3: None,
-                                                    },
-                                                    span,
-                                                );
-                                                LookupLoadOverride::Loaded(transposed)
-                                            }
-                                            _ => LookupLoadOverride::Pending,
-                                        })
-                                    } else {
-                                        None
-                                    },
+                                    row_major: lookup_member
+                                        .row_major
+                                        .then_some(RowMajorPointer::Transposed),
+                                }
+                            }
+                            crate::TypeInner::Matrix { .. } if acex.row_major.is_some() => {
+                                AccessExpression {
+                                    base_handle: acex.base_handle,
+                                    type_id: type_lookup
+                                        .base_id
+                                        .ok_or(Error::InvalidAccessType(acex.type_id))?,
+                                    row_major: Some(RowMajorPointer::Column {
+                                        index: index_expr_handle,
+                                    }),
                                 }
                             }
                             crate::TypeInner::Matrix { .. } => {
-                                let load_override = match acex.load_override {
-                                    // We are indexing inside a row-major matrix
-                                    Some(LookupLoadOverride::Loaded(load_expr)) => {
-                                        let index = index_maybe.ok_or_else(|| {
-                                            Error::InvalidAccess(index_expr_data.clone())
-                                        })?;
-                                        let sub_handle = ctx.expressions.append(
-                                            crate::Expression::AccessIndex {
-                                                base: load_expr,
-                                                index,
-                                            },
-                                            span,
-                                        );
-                                        Some(LookupLoadOverride::Loaded(sub_handle))
-                                    }
-                                    _ => None,
-                                };
                                 let sub_expr = match index_maybe {
                                     Some(index) => crate::Expression::AccessIndex {
                                         base: acex.base_handle,
@@ -384,71 +351,42 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                                     type_id: type_lookup
                                         .base_id
                                         .ok_or(Error::InvalidAccessType(acex.type_id))?,
-                                    load_override,
+                                    row_major: None,
                                 }
                             }
                             // This must be a vector or an array.
                             _ => {
-                                let base_handle = ctx.expressions.append(
+                                let mut base_handle = ctx.expressions.append(
                                     crate::Expression::Access {
                                         base: acex.base_handle,
                                         index: index_expr_handle,
                                     },
                                     span,
                                 );
-                                let load_override = match acex.load_override {
-                                    // If there is a load override in place, then we always end up
-                                    // with a side-loaded value here.
-                                    Some(lookup_load_override) => {
-                                        let sub_expr = match lookup_load_override {
-                                            // We must be indexing into the array of row-major matrices.
-                                            // Let's load the result of indexing and transpose it.
-                                            LookupLoadOverride::Pending => {
-                                                let loaded = ctx.expressions.append(
-                                                    crate::Expression::Load {
-                                                        pointer: base_handle,
-                                                    },
-                                                    span,
-                                                );
-                                                ctx.expressions.append(
-                                                    crate::Expression::Math {
-                                                        fun: crate::MathFunction::Transpose,
-                                                        arg: loaded,
-                                                        arg1: None,
-                                                        arg2: None,
-                                                        arg3: None,
-                                                    },
-                                                    span,
-                                                )
-                                            }
-                                            // We are indexing inside a row-major matrix.
-                                            LookupLoadOverride::Loaded(load_expr) => {
-                                                ctx.expressions.append(
-                                                    crate::Expression::Access {
-                                                        base: load_expr,
-                                                        index: index_expr_handle,
-                                                    },
-                                                    span,
-                                                )
-                                            }
-                                        };
-                                        Some(LookupLoadOverride::Loaded(sub_expr))
-                                    }
-                                    None => None,
-                                };
+                                let mut row_major = acex.row_major;
+                                if let Some(RowMajorPointer::Column { index }) = row_major {
+                                    base_handle = ctx.expressions.append(
+                                        crate::Expression::Access {
+                                            base: base_handle,
+                                            index,
+                                        },
+                                        span,
+                                    );
+                                    row_major = None;
+                                }
                                 AccessExpression {
                                     base_handle,
                                     type_id: type_lookup
                                         .base_id
                                         .ok_or(Error::InvalidAccessType(acex.type_id))?,
-                                    load_override,
+                                    row_major,
                                 }
                             }
                         };
                     }
 
-                    if let Some(load_expr) = acex.load_override {
-                        self.lookup_load_override.insert(result_id, load_expr);
+                    if let Some(row_major) = acex.row_major {
+                        self.lookup_row_major_pointer.insert(result_id, row_major);
                     }
                     let lookup_expression = LookupExpression {
                         handle: acex.base_handle,
@@ -618,16 +556,30 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                     log::trace!("\t\t\tlooking up expr {base_id:?}");
                     let mut lexp = self.lookup_expression.lookup(base_id)?.clone();
                     lexp.handle = get_expr_handle!(base_id, &lexp);
+                    let mut row_major = false;
                     for _ in 4..inst.wc {
                         let index = self.next()?;
                         log::trace!("\t\t\tlooking up type {:?}", lexp.type_id);
                         let type_lookup = self.lookup_type.lookup(lexp.type_id)?;
-                        let type_id = match ctx.module.types[type_lookup.handle].inner {
+                        let inner = &ctx.module.types[type_lookup.handle].inner;
+                        if row_major && matches!(*inner, crate::TypeInner::Matrix { .. }) {
+                            lexp.handle = transpose_value(
+                                lexp.handle,
+                                type_lookup.handle,
+                                &ctx.module.types,
+                                ctx.expressions,
+                                span,
+                            )?;
+                            row_major = false;
+                        }
+                        let type_id = match *inner {
                             crate::TypeInner::Struct { .. } => {
-                                self.lookup_member
+                                let member = self
+                                    .lookup_member
                                     .get(&(type_lookup.handle, index))
-                                    .ok_or(Error::InvalidAccessType(lexp.type_id))?
-                                    .type_id
+                                    .ok_or(Error::InvalidAccessType(lexp.type_id))?;
+                                row_major = member.row_major;
+                                member.type_id
                             }
                             crate::TypeInner::Array { .. }
                             | crate::TypeInner::Vector { .. }
@@ -650,6 +602,15 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                             type_id,
                             block_id,
                         };
+                    }
+                    if row_major {
+                        lexp.handle = transpose_value(
+                            lexp.handle,
+                            self.lookup_type.lookup(lexp.type_id)?.handle,
+                            &ctx.module.types,
+                            ctx.expressions,
+                            span,
+                        )?;
                     }
 
                     self.lookup_expression.insert(
@@ -701,7 +662,7 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
 
                     let result_type_id = self.next()?;
                     let id = self.next()?;
-                    let mut components = Vec::with_capacity(inst.wc as usize - 2);
+                    let mut components = Vec::with_capacity(inst.wc as usize - 3);
                     for _ in 3..inst.wc {
                         let comp_id = self.next()?;
                         log::trace!("\t\t\tlooking up expr {comp_id:?}");
@@ -710,14 +671,36 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                         components.push(handle);
                     }
                     let ty = self.lookup_type.lookup(result_type_id)?.handle;
-                    let first = components[0];
+                    if let crate::TypeInner::Struct { ref members, .. } = ctx.module.types[ty].inner
+                    {
+                        for ((index, member), component) in
+                            (0..).zip(members).zip(components.iter_mut())
+                        {
+                            let lookup = self
+                                .lookup_member
+                                .get(&(ty, index))
+                                .ok_or(Error::InvalidAccessType(result_type_id))?;
+                            if lookup.row_major {
+                                *component = transpose_value(
+                                    *component,
+                                    member.ty,
+                                    &ctx.module.types,
+                                    ctx.expressions,
+                                    span,
+                                )?;
+                            }
+                        }
+                    }
                     let expr = match ctx.module.types[ty].inner {
                         // this is an optimization to detect the splat
                         crate::TypeInner::Vector { size, .. }
                             if components.len() == size as usize
-                                && components[1..].iter().all(|&c| c == first) =>
+                                && components[1..].iter().all(|&c| c == components[0]) =>
                         {
-                            crate::Expression::Splat { size, value: first }
+                            crate::Expression::Splat {
+                                size,
+                                value: components[0],
+                            }
                         }
                         _ => crate::Expression::Compose { ty, components },
                     };
@@ -748,16 +731,7 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                         crate::TypeInner::Image { .. } | crate::TypeInner::Sampler { .. } => {
                             base_handle
                         }
-                        _ => match self.lookup_load_override.get(&pointer_id) {
-                            Some(&LookupLoadOverride::Loaded(handle)) => handle,
-                            //Note: we aren't handling `LookupLoadOverride::Pending` properly here
-                            _ => ctx.expressions.append(
-                                crate::Expression::Load {
-                                    pointer: base_handle,
-                                },
-                                span,
-                            ),
-                        },
+                        _ => self.load(pointer_id, base_handle, ctx, span)?,
                     };
 
                     self.lookup_expression.insert(
@@ -783,15 +757,15 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                     let value_expr = self.lookup_expression.lookup(value_id)?;
                     let value_handle = get_expr_handle!(value_id, value_expr);
 
-                    block.extend(emitter.finish(ctx.expressions));
-                    block.push(
-                        crate::Statement::Store {
-                            pointer: base_handle,
-                            value: value_handle,
-                        },
+                    self.store(
+                        pointer_id,
+                        base_handle,
+                        value_handle,
+                        ctx,
+                        &mut emitter,
+                        &mut block,
                         span,
-                    );
-                    emitter.start(ctx.expressions);
+                    )?;
                 }
                 // Arithmetic Instructions +, -, *, /, %
                 Op::SNegate | Op::FNegate => {
@@ -1649,6 +1623,9 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                     let mut arguments = Vec::with_capacity(inst.wc as usize - 4);
                     for _ in 0..arguments.capacity() {
                         let arg_id = self.next()?;
+                        if self.lookup_row_major_pointer.contains_key(&arg_id) {
+                            return Err(Error::InvalidParameter(inst.op));
+                        }
                         let lexp = self.lookup_expression.lookup(arg_id)?;
                         arguments.push(get_expr_handle!(arg_id, lexp));
                     }
@@ -2471,23 +2448,16 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                     let source_handle = get_expr_handle!(source_id, source);
 
                     // This operation is practically the same as loading and then storing, I think.
-                    let value_expr = ctx.expressions.append(
-                        crate::Expression::Load {
-                            pointer: source_handle,
-                        },
+                    let value_expr = self.load(source_id, source_handle, ctx, span)?;
+                    self.store(
+                        target_id,
+                        target_handle,
+                        value_expr,
+                        ctx,
+                        &mut emitter,
+                        &mut block,
                         span,
-                    );
-
-                    block.extend(emitter.finish(ctx.expressions));
-                    block.push(
-                        crate::Statement::Store {
-                            pointer: target_handle,
-                            value: value_expr,
-                        },
-                        span,
-                    );
-
-                    emitter.start(ctx.expressions);
+                    )?;
                 }
                 Op::ControlBarrier => {
                     inst.expect(4)?;
@@ -2589,6 +2559,9 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                             block_id,
                         },
                     );
+                    if let Some(&row_major) = self.lookup_row_major_pointer.get(&operand_id) {
+                        self.lookup_row_major_pointer.insert(result_id, row_major);
+                    }
                 }
                 Op::GroupNonUniformBallot => {
                     inst.expect(5)?;

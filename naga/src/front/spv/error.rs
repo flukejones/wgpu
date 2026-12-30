@@ -67,6 +67,8 @@ pub enum Error {
         rows: u8,
         width: u8,
     },
+    #[error("unsupported row-major matrix in constant %{0}")]
+    UnsupportedRowMajorConstant(spirv::Word),
     #[error("unknown binary operator {0:?}")]
     UnknownBinaryOperator(spirv::Op),
     #[error("unknown relational function {0:?}")]

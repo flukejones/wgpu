@@ -1,0 +1,121 @@
+; Every way to access a non-square row-major matrix, alone and in an array.
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+               OpName %main "main"
+               OpName %Data "Data"
+               OpMemberName %Data 0 "one"
+               OpMemberName %Data 1 "many"
+               OpMemberName %Data 2 "index"
+               OpName %Results "Results"
+               OpMemberName %Results 0 "column"
+               OpMemberName %Results 1 "component"
+               OpMemberName %Results 2 "product"
+               OpMemberName %Results 3 "extracted"
+               OpName %source "source"
+               OpName %stored "stored"
+               OpName %composed "composed"
+               OpName %results "results"
+               OpDecorate %matrix_array ArrayStride 48
+               OpDecorate %Data Block
+               OpMemberDecorate %Data 0 RowMajor
+               OpMemberDecorate %Data 0 MatrixStride 16
+               OpMemberDecorate %Data 0 Offset 0
+               OpMemberDecorate %Data 1 RowMajor
+               OpMemberDecorate %Data 1 MatrixStride 16
+               OpMemberDecorate %Data 1 Offset 48
+               OpMemberDecorate %Data 2 Offset 144
+               OpDecorate %Results Block
+               OpMemberDecorate %Results 0 Offset 0
+               OpMemberDecorate %Results 1 Offset 12
+               OpMemberDecorate %Results 2 Offset 16
+               OpMemberDecorate %Results 3 Offset 28
+               OpDecorate %source DescriptorSet 0
+               OpDecorate %source Binding 0
+               OpDecorate %stored DescriptorSet 0
+               OpDecorate %stored Binding 1
+               OpDecorate %composed DescriptorSet 0
+               OpDecorate %composed Binding 2
+               OpDecorate %results DescriptorSet 0
+               OpDecorate %results Binding 3
+       %void = OpTypeVoid
+      %float = OpTypeFloat 32
+       %uint = OpTypeInt 32 0
+     %uint_0 = OpConstant %uint 0
+     %uint_1 = OpConstant %uint 1
+     %uint_2 = OpConstant %uint 2
+     %uint_3 = OpConstant %uint 3
+    %float_1 = OpConstant %float 1
+    %float_2 = OpConstant %float 2
+    %float_3 = OpConstant %float 3
+    %v3float = OpTypeVector %float 3
+    %v4float = OpTypeVector %float 4
+     %matrix = OpTypeMatrix %v3float 4
+%matrix_array = OpTypeArray %matrix %uint_2
+       %Data = OpTypeStruct %matrix %matrix_array %uint
+    %Results = OpTypeStruct %v3float %float %v3float %float
+     %vector = OpConstantComposite %v4float %float_1 %float_2 %float_3 %float_1
+%ptr_uniform_Data = OpTypePointer Uniform %Data
+%ptr_uniform_matrix = OpTypePointer Uniform %matrix
+%ptr_uniform_v3float = OpTypePointer Uniform %v3float
+%ptr_uniform_float = OpTypePointer Uniform %float
+%ptr_uniform_uint = OpTypePointer Uniform %uint
+%ptr_storage_Data = OpTypePointer StorageBuffer %Data
+%ptr_storage_matrix = OpTypePointer StorageBuffer %matrix
+%ptr_storage_matrix_array = OpTypePointer StorageBuffer %matrix_array
+%ptr_uniform_matrix_array = OpTypePointer Uniform %matrix_array
+%ptr_storage_Results = OpTypePointer StorageBuffer %Results
+%ptr_storage_v3float = OpTypePointer StorageBuffer %v3float
+%ptr_storage_float = OpTypePointer StorageBuffer %float
+     %source = OpVariable %ptr_uniform_Data Uniform
+     %stored = OpVariable %ptr_storage_Data StorageBuffer
+   %composed = OpVariable %ptr_storage_Data StorageBuffer
+    %results = OpVariable %ptr_storage_Results StorageBuffer
+    %fn_void = OpTypeFunction %void
+       %main = OpFunction %void None %fn_void
+      %entry = OpLabel
+  %index_ptr = OpAccessChain %ptr_uniform_uint %source %uint_2
+      %index = OpLoad %uint %index_ptr
+
+; Load a matrix, an array, a column and a component.
+    %one_ptr = OpAccessChain %ptr_uniform_matrix %source %uint_0
+        %one = OpLoad %matrix %one_ptr
+    %product = OpMatrixTimesVector %v3float %one %vector
+   %many_ptr = OpAccessChain %ptr_uniform_matrix_array %source %uint_1
+       %many = OpLoad %matrix_array %many_ptr
+ %column_ptr = OpAccessChain %ptr_uniform_v3float %source %uint_1 %index %index
+     %column = OpLoad %v3float %column_ptr
+%component_base = OpAccessChain %ptr_uniform_v3float %source %uint_1 %uint_1 %uint_3
+%component_ptr = OpAccessChain %ptr_uniform_float %component_base %uint_2
+  %component = OpLoad %float %component_ptr
+
+; Take a whole struct apart, change it and build another one.
+      %whole = OpLoad %Data %source
+  %extracted = OpCompositeExtract %float %whole 1 1 3 0
+      %first = OpCompositeExtract %matrix %whole 0
+   %inserted = OpCompositeInsert %Data %float_1 %whole 0 3 1
+%inserted_first = OpCompositeExtract %matrix %inserted 0
+   %rebuilt = OpCompositeConstruct %Data %inserted_first %many %index
+               OpStore %composed %rebuilt
+
+; Store an array, a matrix, a column and a component.
+%stored_many = OpAccessChain %ptr_storage_matrix_array %stored %uint_1
+               OpStore %stored_many %many
+%stored_one = OpAccessChain %ptr_storage_matrix %stored %uint_0
+               OpStore %stored_one %first
+%stored_column = OpAccessChain %ptr_storage_v3float %stored %uint_1 %uint_0 %index
+               OpStore %stored_column %column
+%stored_component = OpAccessChain %ptr_storage_float %stored %uint_1 %index %uint_3 %uint_2
+               OpStore %stored_component %float_2
+
+%results_column = OpAccessChain %ptr_storage_v3float %results %uint_0
+               OpStore %results_column %column
+%results_component = OpAccessChain %ptr_storage_float %results %uint_1
+               OpStore %results_component %component
+%results_product = OpAccessChain %ptr_storage_v3float %results %uint_2
+               OpStore %results_product %product
+%results_extracted = OpAccessChain %ptr_storage_float %results %uint_3
+               OpStore %results_extracted %extracted
+               OpReturn
+               OpFunctionEnd

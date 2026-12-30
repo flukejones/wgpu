@@ -1,0 +1,815 @@
+(
+    types: [
+        (
+            name: None,
+            inner: Scalar((
+                kind: Float,
+                width: 4,
+            )),
+        ),
+        (
+            name: None,
+            inner: Scalar((
+                kind: Uint,
+                width: 4,
+            )),
+        ),
+        (
+            name: None,
+            inner: Vector(
+                size: Tri,
+                scalar: (
+                    kind: Float,
+                    width: 4,
+                ),
+            ),
+        ),
+        (
+            name: None,
+            inner: Vector(
+                size: Quad,
+                scalar: (
+                    kind: Float,
+                    width: 4,
+                ),
+            ),
+        ),
+        (
+            name: None,
+            inner: Matrix(
+                columns: Quad,
+                rows: Tri,
+                scalar: (
+                    kind: Float,
+                    width: 4,
+                ),
+            ),
+        ),
+        (
+            name: None,
+            inner: Array(
+                base: 4,
+                size: Constant(2),
+                stride: 48,
+            ),
+        ),
+        (
+            name: None,
+            inner: Matrix(
+                columns: Tri,
+                rows: Quad,
+                scalar: (
+                    kind: Float,
+                    width: 4,
+                ),
+            ),
+        ),
+        (
+            name: None,
+            inner: Array(
+                base: 6,
+                size: Constant(2),
+                stride: 48,
+            ),
+        ),
+        (
+            name: Some("Data"),
+            inner: Struct(
+                members: [
+                    (
+                        name: Some("one"),
+                        ty: 6,
+                        binding: None,
+                        offset: 0,
+                    ),
+                    (
+                        name: Some("many"),
+                        ty: 7,
+                        binding: None,
+                        offset: 48,
+                    ),
+                    (
+                        name: Some("index"),
+                        ty: 1,
+                        binding: None,
+                        offset: 144,
+                    ),
+                ],
+                span: 160,
+            ),
+        ),
+        (
+            name: Some("Results"),
+            inner: Struct(
+                members: [
+                    (
+                        name: Some("column"),
+                        ty: 2,
+                        binding: None,
+                        offset: 0,
+                    ),
+                    (
+                        name: Some("component"),
+                        ty: 0,
+                        binding: None,
+                        offset: 12,
+                    ),
+                    (
+                        name: Some("product"),
+                        ty: 2,
+                        binding: None,
+                        offset: 16,
+                    ),
+                    (
+                        name: Some("extracted"),
+                        ty: 0,
+                        binding: None,
+                        offset: 28,
+                    ),
+                ],
+                span: 32,
+            ),
+        ),
+    ],
+    special_types: (
+        ray_desc: None,
+        ray_intersection: None,
+        ray_vertex_return: None,
+        external_texture_params: None,
+        external_texture_transfer_function: None,
+        predeclared_types: {},
+    ),
+    constants: [
+        (
+            name: None,
+            ty: 1,
+            init: 0,
+        ),
+        (
+            name: None,
+            ty: 1,
+            init: 1,
+        ),
+        (
+            name: None,
+            ty: 1,
+            init: 2,
+        ),
+        (
+            name: None,
+            ty: 1,
+            init: 3,
+        ),
+        (
+            name: None,
+            ty: 0,
+            init: 4,
+        ),
+        (
+            name: None,
+            ty: 0,
+            init: 5,
+        ),
+        (
+            name: None,
+            ty: 0,
+            init: 6,
+        ),
+        (
+            name: None,
+            ty: 3,
+            init: 11,
+        ),
+    ],
+    overrides: [],
+    global_variables: [
+        (
+            name: Some("source"),
+            space: Uniform,
+            binding: Some((
+                group: 0,
+                binding: 0,
+            )),
+            ty: 8,
+            init: None,
+            memory_decorations: (""),
+        ),
+        (
+            name: Some("stored"),
+            space: Storage(
+                access: ("LOAD | STORE"),
+            ),
+            binding: Some((
+                group: 0,
+                binding: 1,
+            )),
+            ty: 8,
+            init: None,
+            memory_decorations: (""),
+        ),
+        (
+            name: Some("composed"),
+            space: Storage(
+                access: ("LOAD | STORE"),
+            ),
+            binding: Some((
+                group: 0,
+                binding: 2,
+            )),
+            ty: 8,
+            init: None,
+            memory_decorations: (""),
+        ),
+        (
+            name: Some("results"),
+            space: Storage(
+                access: ("LOAD | STORE"),
+            ),
+            binding: Some((
+                group: 0,
+                binding: 3,
+            )),
+            ty: 9,
+            init: None,
+            memory_decorations: (""),
+        ),
+    ],
+    global_expressions: [
+        Literal(U32(0)),
+        Literal(U32(1)),
+        Literal(U32(2)),
+        Literal(U32(3)),
+        Literal(F32(1.0)),
+        Literal(F32(2.0)),
+        Literal(F32(3.0)),
+        Constant(4),
+        Constant(5),
+        Constant(6),
+        Constant(4),
+        Compose(
+            ty: 3,
+            components: [
+                7,
+                8,
+                9,
+                10,
+            ],
+        ),
+    ],
+    functions: [
+        (
+            name: Some("main"),
+            arguments: [],
+            result: None,
+            local_variables: [],
+            expressions: [
+                GlobalVariable(1),
+                GlobalVariable(3),
+                GlobalVariable(0),
+                GlobalVariable(2),
+                Constant(4),
+                Constant(1),
+                Constant(5),
+                Constant(2),
+                Constant(3),
+                Constant(0),
+                Constant(7),
+                AccessIndex(
+                    base: 2,
+                    index: 2,
+                ),
+                Load(
+                    pointer: 11,
+                ),
+                AccessIndex(
+                    base: 2,
+                    index: 0,
+                ),
+                Load(
+                    pointer: 13,
+                ),
+                Math(
+                    fun: Transpose,
+                    arg: 14,
+                    arg1: None,
+                    arg2: None,
+                    arg3: None,
+                ),
+                Binary(
+                    op: Multiply,
+                    left: 15,
+                    right: 10,
+                ),
+                AccessIndex(
+                    base: 2,
+                    index: 1,
+                ),
+                Load(
+                    pointer: 17,
+                ),
+                AccessIndex(
+                    base: 18,
+                    index: 0,
+                ),
+                Math(
+                    fun: Transpose,
+                    arg: 19,
+                    arg1: None,
+                    arg2: None,
+                    arg3: None,
+                ),
+                AccessIndex(
+                    base: 18,
+                    index: 1,
+                ),
+                Math(
+                    fun: Transpose,
+                    arg: 21,
+                    arg1: None,
+                    arg2: None,
+                    arg3: None,
+                ),
+                Compose(
+                    ty: 5,
+                    components: [
+                        20,
+                        22,
+                    ],
+                ),
+                AccessIndex(
+                    base: 2,
+                    index: 1,
+                ),
+                Access(
+                    base: 24,
+                    index: 12,
+                ),
+                AccessIndex(
+                    base: 25,
+                    index: 0,
+                ),
+                Access(
+                    base: 26,
+                    index: 12,
+                ),
+                Load(
+                    pointer: 27,
+                ),
+                AccessIndex(
+                    base: 25,
+                    index: 1,
+                ),
+                Access(
+                    base: 29,
+                    index: 12,
+                ),
+                Load(
+                    pointer: 30,
+                ),
+                AccessIndex(
+                    base: 25,
+                    index: 2,
+                ),
+                Access(
+                    base: 32,
+                    index: 12,
+                ),
+                Load(
+                    pointer: 33,
+                ),
+                Compose(
+                    ty: 2,
+                    components: [
+                        28,
+                        31,
+                        34,
+                    ],
+                ),
+                AccessIndex(
+                    base: 2,
+                    index: 1,
+                ),
+                Access(
+                    base: 36,
+                    index: 5,
+                ),
+                Access(
+                    base: 37,
+                    index: 7,
+                ),
+                Access(
+                    base: 38,
+                    index: 8,
+                ),
+                Load(
+                    pointer: 39,
+                ),
+                Load(
+                    pointer: 2,
+                ),
+                AccessIndex(
+                    base: 41,
+                    index: 1,
+                ),
+                AccessIndex(
+                    base: 42,
+                    index: 1,
+                ),
+                Math(
+                    fun: Transpose,
+                    arg: 43,
+                    arg1: None,
+                    arg2: None,
+                    arg3: None,
+                ),
+                AccessIndex(
+                    base: 44,
+                    index: 3,
+                ),
+                AccessIndex(
+                    base: 45,
+                    index: 0,
+                ),
+                AccessIndex(
+                    base: 41,
+                    index: 0,
+                ),
+                Math(
+                    fun: Transpose,
+                    arg: 47,
+                    arg1: None,
+                    arg2: None,
+                    arg3: None,
+                ),
+                AccessIndex(
+                    base: 41,
+                    index: 0,
+                ),
+                AccessIndex(
+                    base: 41,
+                    index: 1,
+                ),
+                AccessIndex(
+                    base: 41,
+                    index: 2,
+                ),
+                Math(
+                    fun: Transpose,
+                    arg: 49,
+                    arg1: None,
+                    arg2: None,
+                    arg3: None,
+                ),
+                AccessIndex(
+                    base: 52,
+                    index: 0,
+                ),
+                AccessIndex(
+                    base: 52,
+                    index: 1,
+                ),
+                AccessIndex(
+                    base: 52,
+                    index: 2,
+                ),
+                AccessIndex(
+                    base: 52,
+                    index: 3,
+                ),
+                AccessIndex(
+                    base: 56,
+                    index: 0,
+                ),
+                AccessIndex(
+                    base: 56,
+                    index: 2,
+                ),
+                Compose(
+                    ty: 2,
+                    components: [
+                        57,
+                        4,
+                        58,
+                    ],
+                ),
+                Compose(
+                    ty: 4,
+                    components: [
+                        53,
+                        54,
+                        55,
+                        59,
+                    ],
+                ),
+                Math(
+                    fun: Transpose,
+                    arg: 60,
+                    arg1: None,
+                    arg2: None,
+                    arg3: None,
+                ),
+                Compose(
+                    ty: 8,
+                    components: [
+                        61,
+                        50,
+                        51,
+                    ],
+                ),
+                AccessIndex(
+                    base: 62,
+                    index: 0,
+                ),
+                Math(
+                    fun: Transpose,
+                    arg: 63,
+                    arg1: None,
+                    arg2: None,
+                    arg3: None,
+                ),
+                Math(
+                    fun: Transpose,
+                    arg: 64,
+                    arg1: None,
+                    arg2: None,
+                    arg3: None,
+                ),
+                AccessIndex(
+                    base: 23,
+                    index: 0,
+                ),
+                Math(
+                    fun: Transpose,
+                    arg: 66,
+                    arg1: None,
+                    arg2: None,
+                    arg3: None,
+                ),
+                AccessIndex(
+                    base: 23,
+                    index: 1,
+                ),
+                Math(
+                    fun: Transpose,
+                    arg: 68,
+                    arg1: None,
+                    arg2: None,
+                    arg3: None,
+                ),
+                Compose(
+                    ty: 7,
+                    components: [
+                        67,
+                        69,
+                    ],
+                ),
+                Compose(
+                    ty: 8,
+                    components: [
+                        65,
+                        70,
+                        12,
+                    ],
+                ),
+                AccessIndex(
+                    base: 0,
+                    index: 1,
+                ),
+                AccessIndex(
+                    base: 23,
+                    index: 0,
+                ),
+                Math(
+                    fun: Transpose,
+                    arg: 73,
+                    arg1: None,
+                    arg2: None,
+                    arg3: None,
+                ),
+                AccessIndex(
+                    base: 23,
+                    index: 1,
+                ),
+                Math(
+                    fun: Transpose,
+                    arg: 75,
+                    arg1: None,
+                    arg2: None,
+                    arg3: None,
+                ),
+                Compose(
+                    ty: 7,
+                    components: [
+                        74,
+                        76,
+                    ],
+                ),
+                AccessIndex(
+                    base: 0,
+                    index: 0,
+                ),
+                Math(
+                    fun: Transpose,
+                    arg: 48,
+                    arg1: None,
+                    arg2: None,
+                    arg3: None,
+                ),
+                AccessIndex(
+                    base: 0,
+                    index: 1,
+                ),
+                Access(
+                    base: 80,
+                    index: 9,
+                ),
+                AccessIndex(
+                    base: 35,
+                    index: 0,
+                ),
+                AccessIndex(
+                    base: 81,
+                    index: 0,
+                ),
+                Access(
+                    base: 83,
+                    index: 12,
+                ),
+                AccessIndex(
+                    base: 35,
+                    index: 1,
+                ),
+                AccessIndex(
+                    base: 81,
+                    index: 1,
+                ),
+                Access(
+                    base: 86,
+                    index: 12,
+                ),
+                AccessIndex(
+                    base: 35,
+                    index: 2,
+                ),
+                AccessIndex(
+                    base: 81,
+                    index: 2,
+                ),
+                Access(
+                    base: 89,
+                    index: 12,
+                ),
+                AccessIndex(
+                    base: 0,
+                    index: 1,
+                ),
+                Access(
+                    base: 91,
+                    index: 12,
+                ),
+                Access(
+                    base: 92,
+                    index: 7,
+                ),
+                Access(
+                    base: 93,
+                    index: 8,
+                ),
+                AccessIndex(
+                    base: 1,
+                    index: 0,
+                ),
+                AccessIndex(
+                    base: 1,
+                    index: 1,
+                ),
+                AccessIndex(
+                    base: 1,
+                    index: 2,
+                ),
+                AccessIndex(
+                    base: 1,
+                    index: 3,
+                ),
+            ],
+            named_expressions: {},
+            body: [
+                Emit((
+                    start: 11,
+                    end: 72,
+                )),
+                Store(
+                    pointer: 3,
+                    value: 71,
+                ),
+                Emit((
+                    start: 72,
+                    end: 78,
+                )),
+                Store(
+                    pointer: 72,
+                    value: 77,
+                ),
+                Emit((
+                    start: 78,
+                    end: 80,
+                )),
+                Store(
+                    pointer: 78,
+                    value: 79,
+                ),
+                Emit((
+                    start: 80,
+                    end: 91,
+                )),
+                Store(
+                    pointer: 84,
+                    value: 82,
+                ),
+                Store(
+                    pointer: 87,
+                    value: 85,
+                ),
+                Store(
+                    pointer: 90,
+                    value: 88,
+                ),
+                Emit((
+                    start: 91,
+                    end: 95,
+                )),
+                Store(
+                    pointer: 94,
+                    value: 6,
+                ),
+                Emit((
+                    start: 95,
+                    end: 96,
+                )),
+                Store(
+                    pointer: 95,
+                    value: 35,
+                ),
+                Emit((
+                    start: 96,
+                    end: 97,
+                )),
+                Store(
+                    pointer: 96,
+                    value: 40,
+                ),
+                Emit((
+                    start: 97,
+                    end: 98,
+                )),
+                Store(
+                    pointer: 97,
+                    value: 16,
+                ),
+                Emit((
+                    start: 98,
+                    end: 99,
+                )),
+                Store(
+                    pointer: 98,
+                    value: 46,
+                ),
+                Return(
+                    value: None,
+                ),
+            ],
+            diagnostic_filter_leaf: None,
+        ),
+    ],
+    entry_points: [
+        (
+            name: "main",
+            stage: Compute,
+            early_depth_test: None,
+            workgroup_size: (1, 1, 1),
+            workgroup_size_overrides: None,
+            function: (
+                name: Some("main_wrap"),
+                arguments: [],
+                result: None,
+                local_variables: [],
+                expressions: [],
+                named_expressions: {},
+                body: [
+                    Call(
+                        function: 0,
+                        arguments: [],
+                        result: None,
+                    ),
+                ],
+                diagnostic_filter_leaf: None,
+            ),
+            mesh_info: None,
+            task_payload: None,
+            incoming_ray_payload: None,
+        ),
+    ],
+    diagnostic_filters: [],
+    diagnostic_filter_leaf: None,
+    doc_comments: None,
+)
