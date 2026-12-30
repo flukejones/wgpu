@@ -211,6 +211,7 @@ impl TryToWgsl for crate::BuiltIn {
             Bi::HitBarycentrics => "hit_barycentrics",
 
             Bi::BaseInstance
+            | Bi::Layer
             | Bi::BaseVertex
             | Bi::CullDistance
             | Bi::PointSize

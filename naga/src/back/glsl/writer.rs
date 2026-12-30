@@ -1094,6 +1094,11 @@ impl<'a, W: Write> Writer<'a, W> {
             } => (location, interpolation, sampling, blend_src),
             crate::Binding::BuiltIn(built_in) => {
                 match built_in {
+                    crate::BuiltIn::Layer => {
+                        return Err(Error::Custom(
+                            "Layered rendering is not supported by this GLSL backend".into(),
+                        ));
+                    }
                     crate::BuiltIn::Position { invariant: true } => {
                         match (self.options.version, self.entry_point.stage) {
                             (Version::Embedded { .. }, ShaderStage::Fragment) => {

@@ -73,6 +73,8 @@ pub const SUPPORTED_CAPABILITIES: &[spirv::Capability] = &[
     spirv::Capability::AtomicFloat32AddEXT,
     spirv::Capability::Float64,
     spirv::Capability::Geometry,
+    spirv::Capability::ShaderLayer,
+    spirv::Capability::ShaderViewportIndexLayerEXT,
     spirv::Capability::MultiView,
     spirv::Capability::StorageBuffer16BitAccess,
     spirv::Capability::UniformAndStorageBuffer16BitAccess,
@@ -93,6 +95,7 @@ pub const SUPPORTED_EXTENSIONS: &[&str] = &[
     "SPV_KHR_storage_buffer_storage_class",
     "SPV_KHR_vulkan_memory_model",
     "SPV_KHR_multiview",
+    "SPV_EXT_shader_viewport_index_layer",
     "SPV_EXT_descriptor_indexing",
     "SPV_EXT_shader_atomic_float_add",
     "SPV_KHR_16bit_storage",
@@ -3042,6 +3045,7 @@ impl<I: Iterator<Item = u32>> Frontend<I> {
                         | crate::BuiltIn::VertexIndex
                         | crate::BuiltIn::PrimitiveIndex
                         | crate::BuiltIn::LocalInvocationIndex
+                        | crate::BuiltIn::Layer
                         | crate::BuiltIn::ViewIndex => {
                             Some(crate::TypeInner::Scalar(crate::Scalar::U32))
                         }

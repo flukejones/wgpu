@@ -268,6 +268,7 @@ impl VaryingContext<'_> {
                     }
                     Bi::Barycentric { .. } => Capabilities::SHADER_BARYCENTRICS,
                     Bi::ViewIndex => Capabilities::MULTIVIEW,
+                    Bi::Layer => Capabilities::LAYER,
                     Bi::SampleIndex => Capabilities::MULTISAMPLED_SHADING,
                     Bi::NumSubgroups
                     | Bi::SubgroupId
@@ -343,6 +344,13 @@ impl VaryingContext<'_> {
                                 size: Vs::Quad,
                                 scalar: crate::Scalar::F32,
                             },
+                    ),
+                    Bi::Layer => (
+                        matches!(
+                            (self.stage, self.output),
+                            (St::Vertex, true) | (St::Fragment, false)
+                        ),
+                        *ty_inner == Ti::Scalar(crate::Scalar::U32),
                     ),
                     Bi::ViewIndex => (
                         match self.stage {

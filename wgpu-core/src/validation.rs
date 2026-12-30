@@ -179,6 +179,7 @@ enum Varying {
 enum BuiltIn {
     Position { invariant: bool },
     ViewIndex,
+    Layer,
     BaseInstance,
     BaseVertex,
     ClipDistances { array_size: u32 },
@@ -234,6 +235,7 @@ impl BuiltIn {
         match self {
             &Self::Position { invariant } => naga::BuiltIn::Position { invariant },
             Self::ViewIndex => naga::BuiltIn::ViewIndex,
+            Self::Layer => naga::BuiltIn::Layer,
             Self::BaseInstance => naga::BuiltIn::BaseInstance,
             Self::BaseVertex => naga::BuiltIn::BaseVertex,
             Self::ClipDistances { .. } => naga::BuiltIn::ClipDistances,
@@ -1409,6 +1411,7 @@ impl Interface {
             Some(&naga::Binding::BuiltIn(built_in)) => Varying::BuiltIn(match built_in {
                 naga::BuiltIn::Position { invariant } => BuiltIn::Position { invariant },
                 naga::BuiltIn::ViewIndex => BuiltIn::ViewIndex,
+                naga::BuiltIn::Layer => BuiltIn::Layer,
                 naga::BuiltIn::BaseInstance => BuiltIn::BaseInstance,
                 naga::BuiltIn::BaseVertex => BuiltIn::BaseVertex,
                 naga::BuiltIn::ClipDistances => unreachable!(),

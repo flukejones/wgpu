@@ -80,6 +80,8 @@ pub(in crate::back::glsl) const fn glsl_built_in(
                 "gl_FragCoord"
             }
         }
+        Bi::Layer if options.output => "gl_Layer",
+        Bi::Layer => "uint(gl_Layer)",
         Bi::ViewIndex => {
             if options.targeting_webgl {
                 "gl_ViewID_OVR"

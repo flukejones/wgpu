@@ -3310,6 +3310,18 @@ impl Writer {
                             BuiltIn::FragCoord
                         }
                     }
+                    Bi::Layer => {
+                        let capability = if stage == crate::ShaderStage::Fragment {
+                            spirv::Capability::Geometry
+                        } else if self.lang_version() >= (1, 5) {
+                            spirv::Capability::ShaderLayer
+                        } else {
+                            self.use_extension("SPV_EXT_shader_viewport_index_layer");
+                            spirv::Capability::ShaderViewportIndexLayerEXT
+                        };
+                        self.require_any("layer built-in", &[capability])?;
+                        BuiltIn::Layer
+                    }
                     Bi::ViewIndex => {
                         self.require_any("`view_index` built-in", &[spirv::Capability::MultiView])?;
                         BuiltIn::ViewIndex

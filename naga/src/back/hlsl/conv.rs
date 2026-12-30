@@ -187,6 +187,7 @@ impl crate::BuiltIn {
             // in `Writer::write_expr`.
             Self::NumWorkGroups => "SV_GroupID",
             Self::ViewIndex => "SV_ViewID",
+            Self::Layer => "SV_RenderTargetArrayIndex",
             // These builtins map to functions
             Self::SubgroupSize
             | Self::SubgroupInvocationId

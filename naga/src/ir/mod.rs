@@ -392,6 +392,8 @@ pub enum BuiltIn {
     Position { invariant: bool },
     /// Read in task, mesh, vertex, and fragment shaders
     ViewIndex,
+    /// Framebuffer array layer written by a vertex shader or read by a fragment shader.
+    Layer,
 
     /// Read in vertex shaders
     BaseInstance,

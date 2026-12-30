@@ -230,6 +230,9 @@ bitflags::bitflags! {
         /// hit objects exist only in ray tracing pipeline stages.
         const RAY_TRACING_INVOCATION_REORDER = 1 << 46;
 
+        /// Support for the framebuffer array layer built-in.
+        const LAYER = 1 << 48;
+
         // Free flag slot at 1 << 28
     }
 }

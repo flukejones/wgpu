@@ -88,6 +88,7 @@ impl MaxFragmentShaderInputDeduction {
             | BuiltIn::CullDistance
             | BuiltIn::InstanceIndex
             | BuiltIn::PointSize
+            | BuiltIn::Layer
             | BuiltIn::VertexIndex
             | BuiltIn::DrawIndex
             | BuiltIn::FragDepth
