@@ -270,6 +270,7 @@ pub enum TransientPipelineError {
     Tracing,
     Vertex,
     Fragment,
+    Compute,
     Pipeline,
 }
 
@@ -4604,7 +4605,7 @@ impl Device {
     ) -> Arc<pipeline::ComputePipeline> {
         profiling::scope!("Device::create_compute_pipeline");
         let compute_pipeline = self
-            .create_compute_pipeline_or_error_inner(desc.clone())
+            .create_compute_pipeline_or_error_inner(desc.clone(), true)
             .unwrap_or_else(|err| {
                 if let pipeline::CreatePipelineError::Internal { stage, ref message } = err {
                     log::error!("Shader translation error for stage {stage:?}: {message}");
@@ -4644,7 +4645,7 @@ impl Device {
         desc: pipeline::ComputePipelineDescriptor,
     ) -> Result<Arc<pipeline::ComputePipeline>, pipeline::CreatePipelineError> {
         let label = desc.label.to_string();
-        match self.create_compute_pipeline_or_error_inner(desc) {
+        match self.create_compute_pipeline_or_error_inner(desc, true) {
             Err(err) if err.webgpu_error_type() == wgt::error::ErrorType::DeviceLost => {
                 Ok(pipeline::ComputePipeline::invalid(self.clone(), label))
             }
@@ -4655,6 +4656,7 @@ impl Device {
     fn create_compute_pipeline_or_error_inner(
         self: &Arc<Self>,
         desc: pipeline::ComputePipelineDescriptor,
+        retain_module: bool,
     ) -> Result<Arc<pipeline::ComputePipeline>, pipeline::CreatePipelineError> {
         self.check_is_valid()?;
 
@@ -4723,7 +4725,7 @@ impl Device {
             state: ResourceState::Valid(pipeline::ComputePipelineState {
                 raw: ManuallyDrop::new(raw),
                 layout: pipeline_layout.clone(),
-                _shader_module: desc.stage.module,
+                _shader_module: retain_module.then_some(desc.stage.module),
             }),
             device: self.clone(),
             late_sized_buffer_groups,
@@ -4749,13 +4751,8 @@ impl Device {
         Ok(pipeline)
     }
 
-    /// Validate and compile owned modules synchronously on Metal. No trace,
-    /// shader handles, diagnostic text or compiler IR escapes this call.
     #[cfg(feature = "transient-shaders")]
-    pub fn create_transient_render_pipeline(
-        self: &Arc<Self>,
-        desc: TransientRenderPipelineDescriptor<'_>,
-    ) -> Result<Arc<pipeline::RenderPipeline>, TransientPipelineError> {
+    fn check_transient_backend(&self) -> Result<(), TransientPipelineError> {
         if self.backend() != wgt::Backend::Metal {
             return Err(TransientPipelineError::UnsupportedBackend);
         }
@@ -4763,6 +4760,41 @@ impl Device {
         if self.trace.lock().is_some() {
             return Err(TransientPipelineError::Tracing);
         }
+        Ok(())
+    }
+
+    /// Compile a compute module on Metal without tracing or retaining its source.
+    #[cfg(feature = "transient-shaders")]
+    pub fn create_transient_compute_pipeline(
+        self: &Arc<Self>,
+        desc: pipeline::ComputePipelineDescriptor<
+            '_,
+            Arc<binding_model::PipelineLayout>,
+            naga::Module,
+            Infallible,
+        >,
+    ) -> Result<Arc<pipeline::ComputePipeline>, TransientPipelineError> {
+        self.check_transient_backend()?;
+        naga::without_logging(|| {
+            let compute = pipeline::ComputePipelineDescriptor {
+                label: desc.label,
+                layout: desc.layout,
+                stage: self.transient_stage(desc.stage, TransientPipelineError::Compute)?,
+                cache: None,
+            };
+            self.create_compute_pipeline_or_error_inner(compute, false)
+                .map_err(|_error| TransientPipelineError::Pipeline)
+        })
+    }
+
+    /// Validate and compile owned modules synchronously on Metal. No trace,
+    /// shader handles, diagnostic text or compiler IR escapes this call.
+    #[cfg(feature = "transient-shaders")]
+    pub fn create_transient_render_pipeline(
+        self: &Arc<Self>,
+        desc: TransientRenderPipelineDescriptor<'_>,
+    ) -> Result<Arc<pipeline::RenderPipeline>, TransientPipelineError> {
+        self.check_transient_backend()?;
         naga::without_logging(|| {
             let vertex = pipeline::VertexState {
                 stage: self.transient_stage(desc.vertex.stage, TransientPipelineError::Vertex)?,
@@ -6000,6 +6032,21 @@ mod tests {
         let good = compile("@fragment fn f() -> @location(0) vec4f { return vec4f(1); }").unwrap();
         assert!(good._shader_modules.is_empty());
         let bad = compile("@fragment fn private_name() -> @location(0) vec4u { return vec4u(1); }");
+        assert_eq!(bad.unwrap_err(), TransientPipelineError::Pipeline);
+        let compute = |source| {
+            device.create_transient_compute_pipeline(pipeline::ComputePipelineDescriptor {
+                label: None,
+                layout: None,
+                stage: stage(source),
+                cache: None,
+            })
+        };
+        let pipeline = compute("@compute @workgroup_size(8,8) fn run() {}").unwrap();
+        let ResourceState::Valid(state) = &pipeline.state else {
+            panic!("invalid compute pipeline");
+        };
+        assert!(state._shader_module.is_none());
+        let bad = compute("@fragment fn private_name() {}");
         assert_eq!(bad.unwrap_err(), TransientPipelineError::Pipeline);
         assert!(naga::logging_enabled());
     }

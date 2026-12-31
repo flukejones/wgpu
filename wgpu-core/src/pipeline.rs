@@ -591,7 +591,7 @@ impl WebGpuError for CreatePipelineError {
 pub struct ComputePipelineState {
     pub(crate) raw: ManuallyDrop<Box<dyn hal::DynComputePipeline>>,
     pub(crate) layout: Arc<PipelineLayout>,
-    pub(crate) _shader_module: Arc<ShaderModule>,
+    pub(crate) _shader_module: Option<Arc<ShaderModule>>,
 }
 
 #[derive(Debug)]
